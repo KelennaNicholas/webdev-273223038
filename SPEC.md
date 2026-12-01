@@ -52,6 +52,16 @@ Responsive browser app: React with TypeScript and Vite for the frontend; Node.js
 ## Architecture
 <!-- Exercise 3. One request traced through every layer, naming the file for each one,
      plus one place where your own code does not match this layering. -->
+For Slice 2, a student joins a study group through this request: browser → route → service → database → response → view/state.
+
+- **Route:** [src/server.js](./src/server.js) exposes `POST /api/study-groups/:groupId/join`, validates the bearer session through `requireAuthentication`, validates the group ID, and maps outcomes to `201`, `400`, `401`, `404`, or `409`.
+- **Service function:** [src/services/studyGroupService.js](./src/services/studyGroupService.js) defines `joinStudyGroup(userId, groupId, database)`, which enforces nonexistent, duplicate, and closed-group rules and inserts one membership.
+- **Database call:** [src/db/database.js](./src/db/database.js) supplies `getDb()` and applies migrations, including [003_group_collaboration.sql](./src/db/migrations/003_group_collaboration.sql). Join and collaboration SQL currently live in [src/services/studyGroupService.js](./src/services/studyGroupService.js), rather than a separate data-access module.
+- **View:** [src/public/index.html](./src/public/index.html) renders the available groups, joins, group creation, schedules, messages, shared notes, and call controls.
+- **State:** [src/public/index.html](./src/public/index.html) holds `accessToken`, `joinedGroups`, and `joiningGroups` in browser variables and reloads the member's groups and group activity from the API.
+- **REST-call function:** [src/public/index.html](./src/public/index.html) defines `joinGroup(group, joinButton, status)`, which sends `POST /api/study-groups/:groupId/join` with the bearer token and updates the view state.
+
+The MCP tools in [mcp-server/server.js](./mcp-server/server.js) and HTTP routes both call [src/services/studyGroupService.js](./src/services/studyGroupService.js). The main layering mismatches are that browser view/state/REST calls are combined in [src/public/index.html](./src/public/index.html), and SQL/database handling is in the service rather than a dedicated data-access module.
 
 ## Acceptance criteria
 <!-- Every criterion carries an id. A test proves it by naming that id in its title, for example
@@ -89,13 +99,27 @@ Responsive browser app: React with TypeScript and Vite for the frontend; Node.js
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
 | --- | --- |
-| AC-1 |  |
-| AC-17 |  |
-| AC-18 |  |
-| AC-19 |  |
-| AC-20 |  |
-| AC-21 |  |
+| AC-1 | `AC-1 & sign-in: register and authenticate user successfully` |
+| AC-3 | `AC-3 an authenticated student creates a study group saved with their creator ID` |
+| AC-4 | `AC-4, AC-15 & AC-16: search or retrieve study groups or handle empty state` |
+| AC-5 | `AC-5 and AC-17 an authenticated student joins an open group and creates one membership` |
+| AC-6 | `AC-6 a group member schedules a session that appears on the group schedule` |
+| AC-7 | `AC-7 a group member sends a message that the recipient sees in the conversation` |
+| AC-8 | `AC-8 a group member uploads notes that another member can open and download` |
+| AC-9 | `AC-9 a non-member is denied access to shared notes and cannot download them` |
+| AC-10 | `AC-10 a member starts an active voice or video call another member can join` |
+| AC-11 | `AC-11 MCP study-group actions reuse service rules for members and non-members` |
+| AC-12 | `AC-12 the browser does not show payment prompts or paid-only options` |
+| AC-13 | `AC-13 model provider failure or timeout uses deterministic subject fallback` |
+| AC-14 | `API endpoints: login (AC-14) and get study groups (AC-15, AC-16)` |
+| AC-15 | `API endpoints: login (AC-14) and get study groups (AC-15, AC-16)` |
+| AC-16 | `API endpoints: login (AC-14) and get study groups (AC-15, AC-16)` |
+| AC-17 | `AC-17 an authenticated student joins an open group and creates one membership` |
+| AC-18 | `AC-18 joining a group twice returns 409 without a duplicate membership` |
+| AC-19 | `AC-19 joining a closed group returns 409 without creating a membership` |
+| AC-20 | `AC-20 joining a nonexistent group returns 404 without creating a membership` |
+| AC-21 | `AC-21 joining without authentication returns 401 without creating a membership` |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->
-The slice implementation provides sign-in followed by a study-groups list, renders each group's name and subject, and includes an empty-state message. The agent's tests did not fully verify those user-visible outcomes: AC-14 checks only the login API response, AC-15 checks only the first group's name and subject in the API response, and AC-16 does not test an empty database or the empty-state message. These criteria are implemented but are not yet fully demonstrated by automated tests; the spec was not changed.
+The exercise adds authenticated group creation, session scheduling, member-to-member messaging, shared text notes with member-only downloads, and joinable voice/video call sessions. MCP study-group actions reuse the same services as the HTTP API, and model tests inject a fake provider client. AC-2 (Google OAuth account linking) remains unimplemented; the existing traceability check currently treats an `AC-20`/`AC-21` occurrence as a match for the shorter `AC-2` ID. AC-14 through AC-16 have API-level tests but still lack browser-level login and empty-state assertions.

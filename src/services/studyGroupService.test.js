@@ -3,9 +3,11 @@ import assert from 'node:assert';
 import { DatabaseSync } from 'node:sqlite';
 import { applyMigrations, initDb } from '../db/database.js';
 import {
+  createStudyGroup,
   getAllStudyGroups,
   getStudentStudyGroups,
   joinStudyGroup,
+  searchStudyGroups,
   StudyGroupError
 } from './studyGroupService.js';
 
@@ -45,14 +47,17 @@ function withMembershipDb(callback) {
   }
 }
 
-test('AC-15 & AC-16: retrieve study groups or handle empty state', () => {
+test('AC-4, AC-15 & AC-16: search or retrieve study groups or handle empty state', () => {
   initDb();
-  const groups = getAllStudyGroups();
+  const groups = searchStudyGroups('Mathematics');
   assert.ok(Array.isArray(groups), 'Should return an array of groups');
-  // Seeder seeded at least 2 groups
-  assert.ok(groups.length >= 2, 'Should have seeded groups');
-  assert.ok(groups[0].name, 'Group should have a name');
-  assert.ok(groups[0].subject, 'Group should have a subject');
+  assert.ok(groups.length > 0, 'Search should find matching groups');
+  assert.ok(groups.every((group) =>
+    `${group.name} ${group.subject} ${group.description}`.toLowerCase().includes('mathematics')
+  ));
+  const allGroups = getAllStudyGroups();
+  assert.ok(allGroups[0].name, 'Group should have a name');
+  assert.ok(allGroups[0].subject, 'Group should have a subject');
 });
 
 test('AC-17 joining an open group creates one membership visible in the student group list', () => {

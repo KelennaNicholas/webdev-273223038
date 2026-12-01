@@ -2,6 +2,9 @@ import readline from 'node:readline';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { initDb } from '../src/db/database.js';
+import { authenticateSession } from '../src/services/authService.js';
+import { getAllStudyGroups, joinStudyGroup, listGroupSessions, searchStudyGroups, StudyGroupError } from '../src/services/studyGroupService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -29,6 +32,42 @@ const tools = [
     description: 'List the number and title of every course lecture. Use it when asked what the course covers.',
     inputSchema: { type: 'object', properties: {} },
   },
+  {
+    name: 'search_study_groups',
+    description: 'Find available study groups by subject and return names, descriptions, and group IDs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        token: { type: 'string', description: 'Student session token' },
+        subject: { type: 'string', description: 'Subject to search' }
+      },
+      required: ['token']
+    }
+  },
+  {
+    name: 'join_study_group',
+    description: 'Add the signed-in student to an open study group and return the membership result.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        token: { type: 'string', description: 'Student session token' },
+        groupId: { type: 'integer', description: 'Study group ID' }
+      },
+      required: ['token', 'groupId']
+    }
+  },
+  {
+    name: 'list_group_sessions',
+    description: 'List scheduled study sessions for a group that the signed-in student belongs to.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        token: { type: 'string', description: 'Student session token' },
+        groupId: { type: 'integer', description: 'Study group ID' }
+      },
+      required: ['token', 'groupId']
+    }
+  },
 ];
 
 // Print one reply as one line of JSON on stdout.
@@ -37,7 +76,7 @@ function send(reply) {
 }
 
 // Decide what to answer. Return the reply, or null to answer nothing.
-function handle(msg) {
+export function handle(msg) {
   if (msg.method === 'initialize') {
     return {
       jsonrpc: '2.0',
@@ -69,6 +108,26 @@ function handle(msg) {
     if (name === 'list_lectures') {
       return textResult(msg.id, lectures.map((l) => l.number + '. ' + l.title).join('\n'), false);
     }
+    if (name === 'search_study_groups' || name === 'join_study_group' || name === 'list_group_sessions') {
+      const user = authenticateSession(args.token);
+      if (!user) return textResult(msg.id, 'Authentication required', true);
+
+      try {
+        if (name === 'search_study_groups') {
+          const groups = searchStudyGroups(args.subject);
+          return textResult(msg.id, JSON.stringify(groups), false);
+        }
+        if (name === 'join_study_group') {
+          const membership = joinStudyGroup(user.id, args.groupId);
+          return textResult(msg.id, JSON.stringify(membership), false);
+        }
+        const sessions = listGroupSessions(user.id, args.groupId);
+        return textResult(msg.id, JSON.stringify(sessions), false);
+      } catch (error) {
+        if (error instanceof StudyGroupError) return textResult(msg.id, error.message, true);
+        throw error;
+      }
+    }
     // A tool we never offered: the message itself is wrong, so it is a protocol error.
     return { jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'Unknown tool: ' + name } };
   }
@@ -79,10 +138,11 @@ function handle(msg) {
   return null;
 }
 
-const lines = readline.createInterface({ input: process.stdin });
-
-lines.on('line', (line) => {
-  console.error('got: ' + line);
-  const reply = handle(JSON.parse(line));
-  if (reply) send(reply);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  initDb();
+  const lines = readline.createInterface({ input: process.stdin });
+  lines.on('line', (line) => {
+    const reply = handle(JSON.parse(line));
+    if (reply) send(reply);
+  });
+}

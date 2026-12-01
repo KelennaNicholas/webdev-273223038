@@ -13,7 +13,8 @@ const db = new DatabaseSync(dbPath);
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
 const migrations = [
   '001_study_group_memberships.sql',
-  '002_user_sessions.sql'
+  '002_user_sessions.sql',
+  '003_group_collaboration.sql'
 ];
 const seededPasswordHash = '737475647967726f7570737365656421:faadcb76da7362749289bd2adf0f0c52cb358d4735909218a2475d9d09514abf26fe7acc5903e579592cbc894a4418e716fc5d9f601534522afaa8de3eb47b76';
 

@@ -12,6 +12,11 @@ const [{ default: app, createApp }, { initDb, getDb }, { registerUser }] = await
 
 async function withServer(callback, appToServe = app) {
   initDb();
+  getDb().prepare('DELETE FROM call_participants').run();
+  getDb().prepare('DELETE FROM group_calls').run();
+  getDb().prepare('DELETE FROM study_notes').run();
+  getDb().prepare('DELETE FROM group_messages').run();
+  getDb().prepare('DELETE FROM study_sessions').run();
   getDb().prepare('DELETE FROM memberships').run();
   getDb().prepare('UPDATE study_groups SET is_open = 1').run();
 
@@ -54,7 +59,7 @@ test('API endpoints: login (AC-14) and get study groups (AC-15, AC-16)', async (
   });
 });
 
-test('AC-17 an authenticated student joins an open group and creates one membership', async () => {
+test('AC-5 and AC-17 an authenticated student joins an open group and creates one membership', async () => {
   await withServer(async (baseUrl) => {
     const { data: login } = await signIn(baseUrl);
     const response = await fetch(`${baseUrl}/api/study-groups/1/join`, {
@@ -171,5 +176,219 @@ test('PATCH by a signed-in non-owner returns 403 from the update service', async
       getDb().prepare('SELECT name FROM study_groups WHERE id = 1').get().name,
       'Math Wizards'
     );
+  });
+});
+
+test('AC-3 an authenticated student creates a study group saved with their creator ID', async () => {
+  await withServer(async (baseUrl) => {
+    const { data: login } = await signIn(baseUrl);
+    const response = await fetch(`${baseUrl}/api/study-groups`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${login.accessToken}`
+      },
+      body: JSON.stringify({
+        name: 'Physics Circle',
+        subject: 'Physics',
+        description: 'Weekly physics study'
+      })
+    });
+    const group = await response.json();
+
+    assert.strictEqual(response.status, 201);
+    assert.strictEqual(group.name, 'Physics Circle');
+    assert.strictEqual(group.creator_id, login.user.id);
+    const groupsResponse = await fetch(`${baseUrl}/api/study-groups`);
+    const groups = await groupsResponse.json();
+    assert.ok(groups.some((item) => item.id === group.id && item.name === 'Physics Circle'));
+    assert.strictEqual(
+      getDb().prepare('SELECT creator_id FROM study_groups WHERE id = ?').get(group.id).creator_id,
+      login.user.id
+    );
+  });
+});
+
+test('AC-6 a group member schedules a session that appears on the group schedule', async () => {
+  await withServer(async (baseUrl) => {
+    const { data: login } = await signIn(baseUrl);
+    const headers = { Authorization: `Bearer ${login.accessToken}` };
+    await fetch(`${baseUrl}/api/study-groups/1/join`, { method: 'POST', headers });
+    const scheduledAt = '2026-12-01T18:30:00.000Z';
+    const createResponse = await fetch(`${baseUrl}/api/study-groups/1/sessions`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scheduledAt })
+    });
+    const created = await createResponse.json();
+    const listResponse = await fetch(`${baseUrl}/api/study-groups/1/sessions`, { headers });
+    const sessions = await listResponse.json();
+
+    assert.strictEqual(createResponse.status, 201);
+    assert.strictEqual(created.study_group_id, 1);
+    assert.strictEqual(created.scheduled_at, scheduledAt);
+    assert.ok(sessions.some((session) => session.id === created.id));
+    assert.strictEqual(
+      getDb().prepare('SELECT created_by FROM study_sessions WHERE id = ?').get(created.id).created_by,
+      login.user.id
+    );
+  });
+});
+
+test('AC-7 a group member sends a message that the recipient sees in the conversation', async () => {
+  await withServer(async (baseUrl) => {
+    const first = await signIn(baseUrl);
+    const secondEmail = `message-recipient-${Date.now()}@example.com`;
+    const secondUser = registerUser(secondEmail, 'securePassword123');
+    const second = await signIn(baseUrl, secondEmail, 'securePassword123');
+    for (const login of [first.data, second.data]) {
+      await fetch(`${baseUrl}/api/study-groups/1/join`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${login.accessToken}` }
+      });
+    }
+
+    const sendResponse = await fetch(`${baseUrl}/api/study-groups/1/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${first.data.accessToken}`
+      },
+      body: JSON.stringify({ recipientId: secondUser.id, body: 'Meet after class?' })
+    });
+    const sent = await sendResponse.json();
+    const senderConversationResponse = await fetch(`${baseUrl}/api/study-groups/1/messages`, {
+      headers: { Authorization: `Bearer ${first.data.accessToken}` }
+    });
+    const senderConversation = await senderConversationResponse.json();
+    const conversationResponse = await fetch(`${baseUrl}/api/study-groups/1/messages`, {
+      headers: { Authorization: `Bearer ${second.data.accessToken}` }
+    });
+    const conversation = await conversationResponse.json();
+
+    assert.strictEqual(sendResponse.status, 201);
+    assert.strictEqual(conversationResponse.status, 200);
+    assert.ok(senderConversation.some((message) => message.id === sent.id));
+    assert.ok(conversation.some((message) =>
+      message.id === sent.id && message.body === 'Meet after class?'
+    ));
+  });
+});
+
+test('AC-8 a group member uploads notes that another member can open and download', async () => {
+  await withServer(async (baseUrl) => {
+    const first = await signIn(baseUrl);
+    const secondEmail = `notes-reader-${Date.now()}@example.com`;
+    registerUser(secondEmail, 'securePassword123');
+    const second = await signIn(baseUrl, secondEmail, 'securePassword123');
+    for (const login of [first.data, second.data]) {
+      await fetch(`${baseUrl}/api/study-groups/1/join`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${login.accessToken}` }
+      });
+    }
+
+    const uploadResponse = await fetch(`${baseUrl}/api/study-groups/1/notes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${first.data.accessToken}`
+      },
+      body: JSON.stringify({ name: 'lecture-notes.txt', content: 'Key ideas from today.' })
+    });
+    const note = await uploadResponse.json();
+    const listResponse = await fetch(`${baseUrl}/api/study-groups/1/notes`, {
+      headers: { Authorization: `Bearer ${second.data.accessToken}` }
+    });
+    const notes = await listResponse.json();
+    const downloadResponse = await fetch(
+      `${baseUrl}/api/study-groups/1/notes/${note.id}`,
+      { headers: { Authorization: `Bearer ${second.data.accessToken}` } }
+    );
+
+    assert.strictEqual(uploadResponse.status, 201);
+    assert.ok(notes.some((item) => item.id === note.id && item.name === 'lecture-notes.txt'));
+    assert.strictEqual(downloadResponse.status, 200);
+    assert.match(downloadResponse.headers.get('content-disposition'), /attachment/);
+    assert.strictEqual(await downloadResponse.text(), 'Key ideas from today.');
+  });
+});
+
+test('AC-9 a non-member is denied access to shared notes and cannot download them', async () => {
+  await withServer(async (baseUrl) => {
+    const member = await signIn(baseUrl);
+    await fetch(`${baseUrl}/api/study-groups/1/join`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${member.data.accessToken}` }
+    });
+    const uploadResponse = await fetch(`${baseUrl}/api/study-groups/1/notes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${member.data.accessToken}`
+      },
+      body: JSON.stringify({ name: 'private-to-members.txt', content: 'Members only.' })
+    });
+    const note = await uploadResponse.json();
+    const outsiderEmail = `notes-outsider-${Date.now()}@example.com`;
+    registerUser(outsiderEmail, 'securePassword123');
+    const outsider = await signIn(baseUrl, outsiderEmail, 'securePassword123');
+    const headers = { Authorization: `Bearer ${outsider.data.accessToken}` };
+    const listResponse = await fetch(`${baseUrl}/api/study-groups/1/notes`, { headers });
+    const downloadResponse = await fetch(`${baseUrl}/api/study-groups/1/notes/${note.id}`, { headers });
+
+    assert.strictEqual(listResponse.status, 403);
+    assert.strictEqual(downloadResponse.status, 403);
+    assert.match((await downloadResponse.json()).error, /members/i);
+  });
+});
+
+test('AC-10 a member starts an active voice or video call another member can join', async () => {
+  await withServer(async (baseUrl) => {
+    const first = await signIn(baseUrl);
+    const secondEmail = `call-member-${Date.now()}@example.com`;
+    const secondUser = registerUser(secondEmail, 'securePassword123');
+    const second = await signIn(baseUrl, secondEmail, 'securePassword123');
+    for (const login of [first.data, second.data]) {
+      await fetch(`${baseUrl}/api/study-groups/1/join`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${login.accessToken}` }
+      });
+    }
+
+    const startResponse = await fetch(`${baseUrl}/api/study-groups/1/calls`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${first.data.accessToken}`
+      },
+      body: JSON.stringify({ mediaType: 'video' })
+    });
+    const call = await startResponse.json();
+    const joinResponse = await fetch(`${baseUrl}/api/study-groups/1/calls/${call.id}/join`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${second.data.accessToken}` }
+    });
+    const joinedCall = await joinResponse.json();
+
+    assert.strictEqual(startResponse.status, 201);
+    assert.strictEqual(call.status, 'active');
+    assert.strictEqual(call.media_type, 'video');
+    assert.strictEqual(joinResponse.status, 200);
+    assert.strictEqual(joinedCall.status, 'active');
+    assert.deepStrictEqual(
+      joinedCall.participants.map((participant) => participant.user_id),
+      [first.data.user.id, secondUser.id]
+    );
+  });
+});
+
+test('AC-12 the browser does not show payment prompts or paid-only options', async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(baseUrl);
+    const page = await response.text();
+
+    assert.strictEqual(response.status, 200);
+    assert.doesNotMatch(page, /payment|subscribe|premium|paid.only/i);
   });
 });

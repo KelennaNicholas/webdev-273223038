@@ -31,3 +31,10 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 Goal: a written plan for the booking feature, no code
 Autonomy: the agent works alone within one step of the plan; I read the diff before every commit
 Checkpoints: plan review before any code, npm test green before each commit, a permission prompt for everything in "Always ask before"
+
+## 2026-11-23 · Exercise 3 checks and collaboration slice
+- Goal: Pass the Exercise 3 structural checks with real tests for group creation, scheduling, collaboration, MCP service reuse, and provider fallback.
+- Delegated: No.
+- Checkpoints: Added a forward-only collaboration migration and service-backed HTTP routes; tested group membership access for messages, notes, sessions, and calls; exposed the features in the browser UI; updated SPEC traceability.
+- Went wrong: The first full test run used the default database path, so the new migration may have been applied to the existing `data/app.db`. After noticing, I asked and received permission to run all remaining validation with `STUDY_GROUP_DB_PATH=:memory:` only.
+- Changed by hand: Added `003_group_collaboration.sql`, collaboration services/routes/UI and tests, extracted the MCP request handler for tests, injected a fake model client, and documented that AC-2 OAuth linking remains unimplemented.

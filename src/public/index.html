@@ -14,6 +14,7 @@
     .hidden { display: none; }
     .empty-state { text-align: center; color: #6b7280; padding: 40px 0; font-style: italic; }
     .status { color: #166534; margin-top: 8px; }
+    textarea { width: 100%; min-height: 5rem; box-sizing: border-box; }
   </style>
 </head>
 <body>
@@ -45,6 +46,19 @@
       <button id="retry-groups" type="button">Try again</button>
     </div>
     <div id="groups-container" aria-busy="false"></div>
+    <section aria-labelledby="create-group-heading">
+      <h2 id="create-group-heading">Create a Study Group</h2>
+      <form id="create-group-form">
+        <label for="new-group-name">Name</label>
+        <input id="new-group-name" required>
+        <label for="new-group-subject">Subject</label>
+        <input id="new-group-subject" required>
+        <label for="new-group-description">Description</label>
+        <textarea id="new-group-description" required></textarea>
+        <button type="submit">Create group</button>
+        <p id="create-group-status" class="status" role="status"></p>
+      </form>
+    </section>
     <section aria-labelledby="memberships-heading">
       <h2 id="memberships-heading">My Study Groups</h2>
       <div id="memberships-container" aria-live="polite">
@@ -64,11 +78,30 @@
     const retryGroups = document.getElementById('retry-groups');
     const membershipsContainer = document.getElementById('memberships-container');
     const membershipsEmpty = document.getElementById('memberships-empty');
+    const createGroupForm = document.getElementById('create-group-form');
+    const createGroupStatus = document.getElementById('create-group-status');
     let accessToken = null;
     const joinedGroups = new Map();
     const joiningGroups = new Set();
 
     retryGroups.addEventListener('click', loadStudyGroups);
+
+    createGroupForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      createGroupStatus.textContent = '';
+      try {
+        await apiRequest('/api/study-groups', 'POST', {
+          name: document.getElementById('new-group-name').value,
+          subject: document.getElementById('new-group-subject').value,
+          description: document.getElementById('new-group-description').value
+        });
+        createGroupForm.reset();
+        createGroupStatus.textContent = 'Study group created.';
+        await loadStudyGroups();
+      } catch (error) {
+        createGroupStatus.textContent = error.message;
+      }
+    });
 
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -87,6 +120,7 @@
           accessToken = data.accessToken;
           authSection.classList.add('hidden');
           appSection.classList.remove('hidden');
+          await loadMyGroups();
           loadStudyGroups();
         } else {
           loginError.textContent = data.error || 'Sign in failed';
@@ -110,6 +144,43 @@
         const groups = await res.json();
         if (!Array.isArray(groups)) {
           throw new Error('Study groups response was invalid.');
+        }
+
+        async function apiRequest(url, method = 'GET', body) {
+          const headers = { Authorization: `Bearer ${accessToken}` };
+          const options = { method, headers };
+          if (body !== undefined) {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+          }
+          const response = await fetch(url, options);
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.error || 'The request could not be completed.');
+          }
+          return data;
+        }
+
+        async function loadMyGroups() {
+          const groups = await apiRequest('/api/study-groups/mine');
+          joinedGroups.clear();
+          membershipsContainer.replaceChildren();
+          if (groups.length === 0) {
+            membershipsContainer.appendChild(membershipsEmpty);
+            membershipsEmpty.classList.remove('hidden');
+            return;
+          }
+          membershipsEmpty.classList.add('hidden');
+          groups.forEach((group) => {
+            joinedGroups.set(group.id, group);
+            const membership = document.createElement('article');
+            membership.className = 'card';
+            const heading = document.createElement('h3');
+            heading.textContent = `${group.name} — ${group.subject}`;
+            membership.appendChild(heading);
+            membership.appendChild(createGroupTools(group));
+            membershipsContainer.appendChild(membership);
+          });
         }
 
         groupsLoading.hidden = true;
@@ -158,8 +229,184 @@
       status.setAttribute('aria-live', 'polite');
       card.appendChild(status);
 
+      if (joinedGroups.has(group.id)) {
+        card.appendChild(createGroupTools(group));
+      }
       joinButton.addEventListener('click', () => joinGroup(group, joinButton, status));
       return card;
+    }
+
+    function createGroupTools(group) {
+      const tools = document.createElement('section');
+      const heading = document.createElement('h4');
+      heading.textContent = 'Group activity';
+      tools.appendChild(heading);
+      const activity = document.createElement('div');
+      tools.appendChild(activity);
+      const refresh = document.createElement('button');
+      refresh.type = 'button';
+      refresh.textContent = 'Refresh schedule, messages, notes, and calls';
+      refresh.addEventListener('click', () => loadGroupActivity(group, activity));
+      tools.appendChild(refresh);
+
+      const scheduleForm = document.createElement('form');
+      const scheduleTime = document.createElement('input');
+      scheduleTime.type = 'datetime-local';
+      scheduleTime.required = true;
+      scheduleForm.append('Schedule a session ', scheduleTime);
+      const scheduleButton = document.createElement('button');
+      scheduleButton.textContent = 'Schedule';
+      scheduleForm.appendChild(scheduleButton);
+      scheduleForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        try {
+          await apiRequest(`/api/study-groups/${group.id}/sessions`, 'POST', {
+            scheduledAt: new Date(scheduleTime.value).toISOString()
+          });
+          await loadGroupActivity(group, activity);
+        } catch (error) {
+          activity.textContent = error.message;
+        }
+      });
+      tools.appendChild(scheduleForm);
+
+      const messageForm = document.createElement('form');
+      const recipient = document.createElement('input');
+      recipient.type = 'number';
+      recipient.min = '1';
+      recipient.required = true;
+      recipient.placeholder = 'Recipient student ID';
+      const message = document.createElement('input');
+      message.required = true;
+      message.maxLength = 5000;
+      message.placeholder = 'Message';
+      messageForm.append(recipient, message);
+      const send = document.createElement('button');
+      send.textContent = 'Send message';
+      messageForm.appendChild(send);
+      messageForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        try {
+          await apiRequest(`/api/study-groups/${group.id}/messages`, 'POST', {
+            recipientId: Number(recipient.value),
+            body: message.value
+          });
+          message.value = '';
+          await loadGroupActivity(group, activity);
+        } catch (error) {
+          activity.textContent = error.message;
+        }
+      });
+      tools.appendChild(messageForm);
+
+      const noteForm = document.createElement('form');
+      const noteName = document.createElement('input');
+      noteName.required = true;
+      noteName.placeholder = 'Note file name';
+      const noteContent = document.createElement('textarea');
+      noteContent.required = true;
+      noteContent.placeholder = 'Paste your study notes';
+      noteForm.append(noteName, noteContent);
+      const upload = document.createElement('button');
+      upload.textContent = 'Share notes';
+      noteForm.appendChild(upload);
+      noteForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        try {
+          await apiRequest(`/api/study-groups/${group.id}/notes`, 'POST', {
+            name: noteName.value,
+            content: noteContent.value
+          });
+          noteForm.reset();
+          await loadGroupActivity(group, activity);
+        } catch (error) {
+          activity.textContent = error.message;
+        }
+      });
+      tools.appendChild(noteForm);
+
+      for (const mediaType of ['voice', 'video']) {
+        const startCall = document.createElement('button');
+        startCall.type = 'button';
+        startCall.textContent = `Start ${mediaType} call`;
+        startCall.addEventListener('click', async () => {
+          try {
+            await apiRequest(`/api/study-groups/${group.id}/calls`, 'POST', { mediaType });
+            await loadGroupActivity(group, activity);
+          } catch (error) {
+            activity.textContent = error.message;
+          }
+        });
+        tools.appendChild(startCall);
+      }
+      return tools;
+    }
+
+    async function loadGroupActivity(group, container) {
+      container.replaceChildren();
+      try {
+        const [sessions, messages, notes, calls] = await Promise.all([
+          apiRequest(`/api/study-groups/${group.id}/sessions`),
+          apiRequest(`/api/study-groups/${group.id}/messages`),
+          apiRequest(`/api/study-groups/${group.id}/notes`),
+          apiRequest(`/api/study-groups/${group.id}/calls`)
+        ]);
+        for (const session of sessions) {
+          const item = document.createElement('p');
+          item.textContent = `Session for ${group.name}: ${new Date(session.scheduled_at).toLocaleString()}`;
+          container.appendChild(item);
+        }
+        for (const message of messages) {
+          const item = document.createElement('p');
+          item.textContent = `Message: ${message.body}`;
+          container.appendChild(item);
+        }
+        for (const note of notes) {
+          const download = document.createElement('button');
+          download.type = 'button';
+          download.textContent = `Download ${note.name}`;
+          download.addEventListener('click', async () => {
+            try {
+              const response = await fetch(
+                `/api/study-groups/${group.id}/notes/${note.id}`,
+                { headers: { Authorization: `Bearer ${accessToken}` } }
+              );
+              if (!response.ok) throw new Error('Unable to download this note.');
+              const url = URL.createObjectURL(await response.blob());
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = note.name;
+              link.click();
+              URL.revokeObjectURL(url);
+            } catch (error) {
+              container.textContent = error.message;
+            }
+          });
+          container.appendChild(download);
+        }
+        for (const call of calls) {
+          const item = document.createElement('p');
+          item.textContent = `${call.media_type} call is active (${call.participants.length} participant(s)). `;
+          const joinCall = document.createElement('button');
+          joinCall.type = 'button';
+          joinCall.textContent = 'Join call';
+          joinCall.addEventListener('click', async () => {
+            try {
+              await apiRequest(`/api/study-groups/${group.id}/calls/${call.id}/join`, 'POST');
+              await loadGroupActivity(group, container);
+            } catch (error) {
+              container.textContent = error.message;
+            }
+          });
+          item.appendChild(joinCall);
+          container.appendChild(item);
+        }
+        if (sessions.length + messages.length + notes.length + calls.length === 0) {
+          container.textContent = 'No group activity yet.';
+        }
+      } catch (error) {
+        container.textContent = error.message;
+      }
     }
 
     async function joinGroup(group, joinButton, status) {
@@ -204,6 +451,8 @@
         membership.textContent = `${group.name} — ${group.subject}`;
         membershipsContainer.appendChild(membership);
         membershipsEmpty.classList.add('hidden');
+        await loadMyGroups();
+        await loadStudyGroups();
       } catch (err) {
         status.className = 'error';
         status.textContent = 'Network error while joining. Please try again.';
