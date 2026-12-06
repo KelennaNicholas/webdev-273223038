@@ -47,7 +47,7 @@ Study Groups
 
 ## UI
 <!-- Stack, and the three or more screens. The graded checklist lives in docs/UI.md. -->
-Responsive browser app: React with TypeScript and Vite for the frontend; Node.js 22 with Express for the API; SQLite for persistence. Screens: sign-in and registration; searchable study-groups list; group details with membership, scheduled sessions, and shared notes; member messages; and voice/video call. No mobile app is required.
+Responsive browser app: React with TypeScript and Vite for the frontend; Node.js 22 with Express for the API; Postgres on Neon for persistence. Screens: sign-in and registration; searchable study-groups list; group details with membership, scheduled sessions, and shared notes; member messages; and voice/video call. No mobile app is required.
 
 ## Architecture
 <!-- Exercise 3. One request traced through every layer, naming the file for each one,

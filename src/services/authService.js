@@ -1,5 +1,11 @@
-import { getDb } from '../db/database.js';
 import crypto from 'node:crypto';
+import { getDb } from '../db/database.js';
+import {
+  insertUser,
+  findUserByEmail,
+  insertUserSession,
+  findSessionUser
+} from '../db/authRepository.js';
 
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -24,25 +30,20 @@ function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(hashBuffer, keyBuffer);
 }
 
-export function registerUser(email, password) {
-  const db = getDb();
+export async function registerUser(email, password, database = getDb()) {
   const passwordHash = hashPassword(password);
   try {
-    const stmt = db.prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)');
-    const result = stmt.run(email, passwordHash);
-    return { id: result.lastInsertRowid, email };
+    return await insertUser(email, passwordHash, database);
   } catch (err) {
-    if (err.message.includes('UNIQUE constraint failed')) {
+    if (err.message?.includes('UNIQUE constraint failed') || err.code === '23505') {
       throw new Error('Email already registered');
     }
     throw err;
   }
 }
 
-export function authenticateUser(email, password) {
-  const db = getDb();
-  const stmt = db.prepare('SELECT * FROM users WHERE email = ?');
-  const user = stmt.get(email);
+export async function authenticateUser(email, password, database = getDb()) {
+  const user = await findUserByEmail(email, database);
   if (!user) {
     return null;
   }
@@ -53,27 +54,19 @@ export function authenticateUser(email, password) {
   return { id: user.id, email: user.email };
 }
 
-export function createUserSession(userId, database = getDb(), now = Date.now()) {
+export async function createUserSession(userId, database = getDb(), now = Date.now()) {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = now + SESSION_DURATION_MS;
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  database.prepare(`
-    INSERT INTO user_sessions (user_id, token_hash, expires_at)
-    VALUES (?, ?, ?)
-  `).run(userId, tokenHash, expiresAt);
+  await insertUserSession(userId, tokenHash, expiresAt, database);
   return { token, expiresAt };
 }
 
-export function authenticateSession(token, database = getDb(), now = Date.now()) {
+export async function authenticateSession(token, database = getDb(), now = Date.now()) {
   if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) {
     return null;
   }
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  const user = database.prepare(`
-    SELECT users.id, users.email
-    FROM user_sessions
-    JOIN users ON users.id = user_sessions.user_id
-    WHERE user_sessions.token_hash = ? AND user_sessions.expires_at > ?
-  `).get(tokenHash, now);
+  const user = await findSessionUser(tokenHash, now, database);
   return user || null;
 }

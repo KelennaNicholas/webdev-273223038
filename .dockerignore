@@ -1,0 +1,9 @@
+node_modules
+.env
+.env.*
+.git
+**/*.test.*
+**/*.spec.*
+**/test/
+**/tests/
+**/__tests__/

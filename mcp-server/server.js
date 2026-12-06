@@ -2,6 +2,7 @@ import readline from 'node:readline';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateEnvironment } from '../src/environment.js';
 import { initDb } from '../src/db/database.js';
 import { authenticateSession } from '../src/services/authService.js';
 import { getAllStudyGroups, joinStudyGroup, listGroupSessions, searchStudyGroups, StudyGroupError } from '../src/services/studyGroupService.js';
@@ -76,7 +77,7 @@ function send(reply) {
 }
 
 // Decide what to answer. Return the reply, or null to answer nothing.
-export function handle(msg) {
+export async function handle(msg) {
   if (msg.method === 'initialize') {
     return {
       jsonrpc: '2.0',
@@ -109,7 +110,7 @@ export function handle(msg) {
       return textResult(msg.id, lectures.map((l) => l.number + '. ' + l.title).join('\n'), false);
     }
     if (name === 'search_study_groups' || name === 'join_study_group' || name === 'list_group_sessions') {
-      const user = authenticateSession(args.token);
+      const user = await authenticateSession(args.token);
       if (!user) return textResult(msg.id, 'Authentication required', true);
 
       try {
@@ -118,10 +119,10 @@ export function handle(msg) {
           return textResult(msg.id, JSON.stringify(groups), false);
         }
         if (name === 'join_study_group') {
-          const membership = joinStudyGroup(user.id, args.groupId);
+          const membership = await joinStudyGroup(user.id, args.groupId);
           return textResult(msg.id, JSON.stringify(membership), false);
         }
-        const sessions = listGroupSessions(user.id, args.groupId);
+        const sessions = await listGroupSessions(user.id, args.groupId);
         return textResult(msg.id, JSON.stringify(sessions), false);
       } catch (error) {
         if (error instanceof StudyGroupError) return textResult(msg.id, error.message, true);
@@ -139,10 +140,11 @@ export function handle(msg) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  initDb();
+  validateEnvironment();
+  await initDb();
   const lines = readline.createInterface({ input: process.stdin });
-  lines.on('line', (line) => {
-    const reply = handle(JSON.parse(line));
+  lines.on('line', async (line) => {
+    const reply = await handle(JSON.parse(line));
     if (reply) send(reply);
   });
 }

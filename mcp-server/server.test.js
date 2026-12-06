@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+process.env.NODE_ENV = 'test';
 process.env.STUDY_GROUP_DB_PATH = ':memory:';
 const [{ handle }, { initDb, getDb }, { createUserSession, registerUser }, { createStudySession }] = await Promise.all([
   import('./server.js'),
@@ -9,10 +10,10 @@ const [{ handle }, { initDb, getDb }, { createUserSession, registerUser }, { cre
   import('../src/services/studyGroupService.js')
 ]);
 
-test('AC-11 MCP study-group actions reuse service rules for members and non-members', () => {
-  initDb();
-  const memberSession = createUserSession(1);
-  const joinReply = handle({
+test('AC-11 MCP study-group actions reuse service rules for members and non-members', async () => {
+  await initDb();
+  const memberSession = await createUserSession(1);
+  const joinReply = await handle({
     jsonrpc: '2.0',
     id: 1,
     method: 'tools/call',
@@ -30,9 +31,9 @@ test('AC-11 MCP study-group actions reuse service rules for members and non-memb
   );
 
   createStudySession(1, 1, '2026-12-01T18:30:00.000Z');
-  const outsider = registerUser(`mcp-outsider-${Date.now()}@example.com`, 'securePassword123');
-  const outsiderSession = createUserSession(outsider.id);
-  const deniedReply = handle({
+  const outsider = await registerUser(`mcp-outsider-${Date.now()}@example.com`, 'securePassword123');
+  const outsiderSession = await createUserSession(outsider.id);
+  const deniedReply = await handle({
     jsonrpc: '2.0',
     id: 2,
     method: 'tools/call',
