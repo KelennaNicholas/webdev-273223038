@@ -5,7 +5,7 @@ import {
   acceptanceIds, answered, check, filled, findFile, findFiles, git, grep, json, prose, read, report, run, section, testFiles,
 } from './lib.mjs';
 
-const migration = findFile('.', (name, full) => /\.(sql|js|ts|py)$/.test(name) && /migrat/i.test(full));
+const migration = findFile('.', (name, full) => /\.(sql|js|ts|py)$/.test(name) && /migrat/i.test(full), 5);
 check('a migration file exists', migration !== null, 'the data model change is delivered as a numbered migration');
 
 const tests = testFiles('.');

@@ -38,3 +38,17 @@ Checkpoints: plan review before any code, npm test green before each commit, a p
 - Checkpoints: Added a forward-only collaboration migration and service-backed HTTP routes; tested group membership access for messages, notes, sessions, and calls; exposed the features in the browser UI; updated SPEC traceability.
 - Went wrong: The first full test run used the default database path, so the new migration may have been applied to the existing `data/app.db`. After noticing, I asked and received permission to run all remaining validation with `STUDY_GROUP_DB_PATH=:memory:` only.
 - Changed by hand: Added `003_group_collaboration.sql`, collaboration services/routes/UI and tests, extracted the MCP request handler for tests, injected a fake model client, and documented that AC-2 OAuth linking remains unimplemented.
+
+## 2026-12-08 · Fix Exercise 3 test and migration checks
+- Goal: Restore the two failed Exercise 3 checks and verify all 18/18.
+- Delegated: No.
+- Checkpoints: Updated the npm test and coverage scripts to load `.env`, increased migration discovery depth to reach nested PostgreSQL migrations, ran all tests against an isolated disposable PostgreSQL database, and reran the Exercise 3 check.
+- Went wrong: The test script did not load test database configuration, and the migration finder stopped before reaching `src/db/migrations/postgres/`.
+- Changed by hand: Updated [package.json](./package.json) and [checks/ex3.mjs](./checks/ex3.mjs).
+
+## 2026-12-08 · Isolate the Exercise 3 test database
+- Goal: Fix the remaining test-suite failure without touching the configured application database.
+- Delegated: No.
+- Checkpoints: Removed implicit `.env` loading from tests, added a disposable PostgreSQL fallback when no test URL is supplied, and reran the full suite and Exercise 3 check.
+- Went wrong: `.env` pointed the test suite at a database whose existing tables were not tracked by the current migrations.
+- Changed by hand: Added [checks/run-tests.mjs](./checks/run-tests.mjs) and updated the test scripts in [package.json](./package.json).
