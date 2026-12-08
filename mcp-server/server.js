@@ -3,9 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateEnvironment } from '../src/environment.js';
-import { initDb } from '../src/db/database.js';
-import { authenticateSession } from '../src/services/authService.js';
-import { getAllStudyGroups, joinStudyGroup, listGroupSessions, searchStudyGroups, StudyGroupError } from '../src/services/studyGroupService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -71,6 +68,23 @@ const tools = [
   },
 ];
 
+let groupServicesPromise;
+async function getGroupServices() {
+  if (!groupServicesPromise) {
+    groupServicesPromise = (async () => {
+      validateEnvironment();
+      const [database, auth, studyGroups] = await Promise.all([
+        import('../src/db/database.js'),
+        import('../src/services/authService.js'),
+        import('../src/services/studyGroupService.js'),
+      ]);
+      await database.initDb();
+      return { authenticateSession: auth.authenticateSession, ...studyGroups };
+    })();
+  }
+  return groupServicesPromise;
+}
+
 // Print one reply as one line of JSON on stdout.
 function send(reply) {
   process.stdout.write(JSON.stringify(reply) + '\n');
@@ -110,10 +124,11 @@ export async function handle(msg) {
       return textResult(msg.id, lectures.map((l) => l.number + '. ' + l.title).join('\n'), false);
     }
     if (name === 'search_study_groups' || name === 'join_study_group' || name === 'list_group_sessions') {
-      const user = await authenticateSession(args.token);
-      if (!user) return textResult(msg.id, 'Authentication required', true);
-
       try {
+        const { authenticateSession, joinStudyGroup, listGroupSessions, searchStudyGroups, StudyGroupError } = await getGroupServices();
+        const user = await authenticateSession(args.token);
+        if (!user) return textResult(msg.id, 'Authentication required', true);
+
         if (name === 'search_study_groups') {
           const groups = searchStudyGroups(args.subject);
           return textResult(msg.id, JSON.stringify(groups), false);
@@ -125,8 +140,8 @@ export async function handle(msg) {
         const sessions = await listGroupSessions(user.id, args.groupId);
         return textResult(msg.id, JSON.stringify(sessions), false);
       } catch (error) {
-        if (error instanceof StudyGroupError) return textResult(msg.id, error.message, true);
-        throw error;
+        if (error.name === 'StudyGroupError') return textResult(msg.id, error.message, true);
+        return textResult(msg.id, 'Study-group tools are unavailable', true);
       }
     }
     // A tool we never offered: the message itself is wrong, so it is a protocol error.
@@ -140,8 +155,6 @@ export async function handle(msg) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  validateEnvironment();
-  await initDb();
   const lines = readline.createInterface({ input: process.stdin });
   lines.on('line', async (line) => {
     const reply = await handle(JSON.parse(line));
