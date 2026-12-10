@@ -44,7 +44,11 @@ export async function runPostgresMigrations(pool) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query(sql);
+      const idempotentSql = sql.replace(
+        /\bCREATE TABLE\s+(?!IF NOT EXISTS\b)/gi,
+        'CREATE TABLE IF NOT EXISTS '
+      );
+      await client.query(idempotentSql);
       await client.query('INSERT INTO schema_migrations (version) VALUES ($1)', [migrationFile]);
       await client.query('COMMIT');
       appliedNow.push(migrationFile);

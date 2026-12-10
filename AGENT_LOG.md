@@ -52,3 +52,10 @@ Checkpoints: plan review before any code, npm test green before each commit, a p
 - Checkpoints: Removed implicit `.env` loading from tests, added a disposable PostgreSQL fallback when no test URL is supplied, and reran the full suite and Exercise 3 check.
 - Went wrong: `.env` pointed the test suite at a database whose existing tables were not tracked by the current migrations.
 - Changed by hand: Added [checks/run-tests.mjs](./checks/run-tests.mjs) and updated the test scripts in [package.json](./package.json).
+
+## 2026-12-10 · Make PostgreSQL startup migrations repeat-safe
+- Goal: Fix `npm start` and Render startup when database tables exist without migration records.
+- Delegated: No.
+- Checkpoints: Added a regression test using an isolated PostgreSQL schema; `npm test` passed (43/43).
+- Went wrong: Startup reapplied non-idempotent `CREATE TABLE` migrations and failed on existing relations.
+- Changed by hand: Made PostgreSQL migration table creation idempotent and added coverage for an existing untracked schema.
