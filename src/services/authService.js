@@ -24,9 +24,6 @@ function verifyPassword(password, storedHash) {
   }
   const hashBuffer = crypto.scryptSync(password, salt, 64);
   const keyBuffer = Buffer.from(key, 'hex');
-  if (hashBuffer.length !== keyBuffer.length) {
-    return false;
-  }
   return crypto.timingSafeEqual(hashBuffer, keyBuffer);
 }
 

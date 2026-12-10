@@ -138,11 +138,6 @@ export function listGroupCalls(userId, groupId, database = getDb()) {
 }
 
 function addCallParticipants(calls, database) {
-  const add = (rows) => rows.map((call) => ({
-    ...call,
-    status: 'active',
-    participants: Array.isArray(rows) ? listCallParticipants(call.id, database) : []
-  }));
   if (calls?.then) return calls.then((rows) => Promise.all(rows.map(async (call) => ({
     ...call,
     status: 'active',
