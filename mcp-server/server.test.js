@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.NODE_ENV = 'test';
-process.env.STUDY_GROUP_DB_PATH = ':memory:';
 const [{ handle }, { initDb, getDb }, { createUserSession, registerUser }, { createStudySession }] = await Promise.all([
   import('./server.js'),
   import('../src/db/database.js'),

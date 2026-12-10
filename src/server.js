@@ -1,13 +1,22 @@
 import express from 'express';
 import path from 'path';
 import { validateEnvironment } from './environment.js';
-import { getDb, initDb } from './db/database.js';
-import { authenticateSession, authenticateUser, createUserSession } from './services/authService.js';
-import {
+import { recommendStudyGroups } from './services/modelService.js';
+
+validateEnvironment();
+
+const [database, authService, studyGroupService] = await Promise.all([
+  import('./db/database.js'),
+  import('./services/authService.js'),
+  import('./services/studyGroupService.js')
+]);
+const { getDb, initDb } = database;
+const { authenticateSession, authenticateUser, createUserSession } = authService;
+const {
   createStudyGroup,
   createStudySession,
   getStudyNote,
-  getAllStudyGroups as getAllStudyGroupsService,
+  getAllStudyGroups: getAllStudyGroupsService,
   joinGroupCall,
   joinStudyGroup,
   getStudentStudyGroups,
@@ -19,11 +28,9 @@ import {
   startGroupCall,
   StudyGroupError,
   uploadStudyNote,
-  updateStudyGroup as updateStudyGroupService
-} from './services/studyGroupService.js';
-import { recommendStudyGroups } from './services/modelService.js';
+  updateStudyGroup: updateStudyGroupService
+} = studyGroupService;
 
-validateEnvironment();
 await initDb();
 
 async function requireAuthentication(req, res, next) {

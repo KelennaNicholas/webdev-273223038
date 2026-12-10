@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert';
+import { spawnSync } from 'node:child_process';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { validateEnvironment } from './environment.js';
 
 process.env.NODE_ENV = 'test';
-process.env.STUDY_GROUP_DB_PATH = ':memory:';
 const [{ default: app, createApp }, { initDb, getDb }, { registerUser }] = await Promise.all([
   import('./server.js'),
   import('./db/database.js'),
@@ -14,9 +15,30 @@ const [{ default: app, createApp }, { initDb, getDb }, { registerUser }] = await
 test('startup environment validation allows optional configuration and names missing required variables', () => {
   assert.doesNotThrow(() => validateEnvironment());
   assert.throws(
+    () => validateEnvironment(undefined, {}),
+    /Missing required environment variable\(s\): DATABASE_URL/
+  );
+  assert.throws(
     () => validateEnvironment(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], {}),
     /GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET/
   );
+});
+
+test('HTTP startup names DATABASE_URL and stops before loading database modules when it is missing', () => {
+  const serverPath = fileURLToPath(new URL('./server.js', import.meta.url));
+  const result = spawnSync(process.execPath, [serverPath], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      DATABASE_URL: '',
+      TEST_DATABASE_URL: ''
+    }
+  });
+
+  assert.ifError(result.error);
+  assert.notStrictEqual(result.status, 0);
+  assert.match(result.stderr, /Missing required environment variable\(s\): DATABASE_URL/);
 });
 
 async function withServer(callback, appToServe = app) {
