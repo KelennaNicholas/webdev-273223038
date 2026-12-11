@@ -1,4 +1,3 @@
-# Readiness report: <project name>
 ## 1. Live URL and how to verify it
 ## 2. Environment variables
 ## 3. What happens when things fail

@@ -104,6 +104,10 @@ export function insertUserSession(userId, tokenHash, expiresAt, database = getDb
   );
 }
 
+export function deleteUserSession(tokenHash, database = getDb()) {
+  return pgQuery(database, 'DELETE FROM user_sessions WHERE token_hash = $1', [tokenHash]);
+}
+
 export function findSessionUser(tokenHash, expiresAfter, database = getDb()) {
   const result = pgQuery(database,
     `SELECT users.id, users.email

@@ -237,6 +237,40 @@ test('Google sign-in is unavailable when its credentials are not configured', as
   }, googleApp);
 });
 
+test('recommendation response exposes its fallback state and sign-out revokes the active session', async () => {
+  const uiApp = createApp({
+    getRecommendations: async (groups, subject) => ({
+      matches: [{ id: groups[0].id, reason: `Matches ${subject}` }],
+      source: 'fallback'
+    })
+  });
+
+  await withServer(async (baseUrl) => {
+    const { data: login } = await signIn(baseUrl);
+    const headers = { Authorization: `Bearer ${login.accessToken}` };
+    const recommendation = await fetch(`${baseUrl}/api/study-groups/recommendations`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: 'Mathematics' })
+    });
+    assert.strictEqual(recommendation.status, 200);
+    assert.deepStrictEqual(await recommendation.json(), {
+      matches: [{ id: 1, reason: 'Matches Mathematics' }],
+      source: 'fallback'
+    });
+
+    const logout = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers
+    });
+    assert.strictEqual(logout.status, 204);
+    assert.match(logout.headers.getSetCookie().join(';'), /study_groups_session=.*Max-Age=0/);
+
+    const afterLogout = await fetch(`${baseUrl}/api/study-groups/mine`, { headers });
+    assert.strictEqual(afterLogout.status, 401);
+  }, uiApp);
+});
+
 test('GET /health returns ok after one successful database query', async () => {
   let queryCount = 0;
   const healthApp = createApp({

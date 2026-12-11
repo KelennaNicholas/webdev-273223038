@@ -5,81 +5,352 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Study Groups - Research Club</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; color: #333; }
-    input, button { padding: 10px; margin: 5px 0; width: 100%; box-sizing: border-box; }
-    button { background: #2563eb; color: white; border: none; cursor: pointer; border-radius: 4px; }
-    button:hover { background: #1d4ed8; }
-    .card { border: 1px solid #e5e7eb; padding: 16px; margin: 10px 0; border-radius: 6px; background: #f9fafb; }
-    .error { color: #dc2626; margin-top: 5px; }
-    .hidden { display: none; }
-    .empty-state { text-align: center; color: #6b7280; padding: 40px 0; font-style: italic; }
-    .status { color: #166534; margin-top: 8px; }
-    textarea { width: 100%; min-height: 5rem; box-sizing: border-box; }
-    .button-link { display: block; padding: 10px; margin: 5px 0; text-align: center; color: white; background: #374151; border-radius: 4px; text-decoration: none; }
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #183534;
+      background: #f4faf8;
+      --space-1: 0.25rem;
+      --space-2: 0.5rem;
+      --space-3: 0.75rem;
+      --space-4: 1rem;
+      --space-6: 1.5rem;
+      --space-8: 2rem;
+      --space-12: 3rem;
+      --text-sm: 0.875rem;
+      --text-base: 1rem;
+      --text-lg: 1.25rem;
+      --text-xl: 1.75rem;
+      --text-display: clamp(2rem, 5vw, 3rem);
+      --heading-font: Georgia, "Times New Roman", serif;
+      --page: #f4faf8;
+      --surface: #ffffff;
+      --surface-muted: #e9f5f2;
+      --text: #183534;
+      --text-muted: #405958;
+      --border: #bdd4d0;
+      --primary: #0f766e;
+      --primary-hover: #115e59;
+      --primary-ink: #ffffff;
+      --coral: #fb7185;
+      --coral-ink: #45151d;
+      --focus: #c2410c;
+      --success: #166534;
+      --danger: #991b1b;
+      --shadow: 0 12px 32px rgb(22 66 60 / 8%);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #0d1d1b;
+      --surface: #142724;
+      --surface-muted: #1d3632;
+      --text: #edf8f4;
+      --text-muted: #bfd2cc;
+      --border: #45635d;
+      --primary: #5eead4;
+      --primary-hover: #99f6e4;
+      --primary-ink: #073b35;
+      --coral: #fb7185;
+      --coral-ink: #45151d;
+      --focus: #fbbf24;
+      --success: #bbf7d0;
+      --danger: #fecaca;
+      --shadow: 0 16px 38px rgb(0 0 0 / 24%);
+    }
+    * { box-sizing: border-box; }
+    body {
+      max-width: 1024px;
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: var(--space-8) var(--space-6);
+      color: var(--text);
+      background: var(--page);
+      font-size: var(--text-base);
+      line-height: 1.55;
+    }
+    h1, h2, h3, h4 { color: var(--text); font-family: var(--heading-font); line-height: 1.2; }
+    h1 { margin: 0; font-size: var(--text-display); letter-spacing: -0.035em; }
+    h2 { margin: 0 0 var(--space-4); font-size: var(--text-xl); }
+    h3 { margin-top: 0; font-size: var(--text-lg); }
+    h4 { font-size: var(--text-base); }
+    p { margin-block: var(--space-2); }
+    a { color: var(--primary); font-weight: 650; text-underline-offset: 0.2em; }
+    a:not(.button-link) { display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--space-2); }
+    a:hover { text-decoration-thickness: 2px; }
+    button, input, textarea { font: inherit; }
+    button, .button-link {
+      min-height: 44px;
+      padding: var(--space-2) var(--space-4);
+      border: 1px solid transparent;
+      border-radius: 0.7rem;
+      color: var(--primary-ink);
+      background: var(--primary);
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 140ms ease;
+    }
+    button:hover, .button-link:hover { background: var(--primary-hover); }
+    button:active { transform: translateY(1px); }
+    button:disabled { cursor: wait; opacity: 0.72; }
+    button.secondary {
+      color: var(--text);
+      background: var(--surface-muted);
+      border-color: var(--border);
+    }
+    button.secondary:hover { background: var(--border); }
+    button.accent {
+      color: var(--coral-ink);
+      background: var(--coral);
+    }
+    button.accent:hover { filter: brightness(0.94); }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .site-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4);
+      margin-bottom: var(--space-8);
+    }
+    .brand-mark { display: flex; align-items: center; gap: var(--space-3); }
+    .brand-dot {
+      width: 0.85rem;
+      height: 0.85rem;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: var(--coral);
+      box-shadow: 0 0 0 0.4rem color-mix(in srgb, var(--coral) 18%, transparent);
+    }
+    .theme-toggle { width: auto; min-width: 9.5rem; }
+    main { display: grid; gap: var(--space-6); }
+    #auth-section, #app-section { min-width: 0; }
+    .panel, section.panel {
+      padding: clamp(var(--space-4), 3vw, var(--space-8));
+      border: 1px solid var(--border);
+      border-radius: 1.25rem;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    #app-section { display: grid; gap: var(--space-6); }
+    #app-section.hidden { display: none; }
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4);
+    }
+    .section-heading h2 { margin-bottom: 0; }
+    #sign-out { width: auto; }
+    .groups-feedback, .memberships-feedback { min-height: 7rem; }
+    form { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
+    label { display: grid; gap: var(--space-1); color: var(--text); font-weight: 650; }
+    input, textarea {
+      width: 100%;
+      min-width: 0;
+      min-height: 46px;
+      padding: var(--space-2) var(--space-3);
+      border: 1px solid var(--border);
+      border-radius: 0.65rem;
+      color: var(--text);
+      background: var(--surface);
+    }
+    textarea { min-height: 7rem; resize: vertical; }
+    input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+    .form-grid .wide { grid-column: 1 / -1; }
+    .card-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+    #groups-container { min-height: 19rem; align-content: start; }
+    #memberships-container { min-height: 10.5rem; }
+    #memberships-loading[hidden] { display: block !important; visibility: hidden; }
+    .card {
+      min-width: 0;
+      min-height: 10.5rem;
+      padding: var(--space-4);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      background: var(--surface);
+      box-shadow: 0 5px 18px rgb(22 66 60 / 5%);
+    }
+    #groups-container > .card { min-height: 18.5rem; }
+    .card h3 { margin-bottom: var(--space-2); }
+    .subject-chip {
+      display: inline-flex;
+      align-items: center;
+      min-height: 30px;
+      padding: 0 var(--space-3);
+      border-radius: 999px;
+      color: var(--coral-ink);
+      background: var(--coral);
+      font-size: var(--text-sm);
+      font-weight: 700;
+    }
+    .status, [role="status"] { color: var(--success); }
+    .error, [role="alert"] { color: var(--danger); }
+    .error, .status { min-height: 1.55rem; margin-block: var(--space-2); }
+    .empty-state {
+      min-height: 7rem;
+      display: grid;
+      place-content: center;
+      padding: var(--space-6);
+      border: 1px dashed var(--border);
+      border-radius: 1rem;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+      text-align: center;
+    }
+    .loading-state { min-height: 1.75rem; color: var(--text-muted); }
+    .skeleton-card {
+      min-height: 18.5rem;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      background: var(--surface-muted);
+    }
+    .skeleton-card::before {
+      content: "";
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 18.5rem;
+      background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--surface) 72%, transparent) 45%, transparent 70%);
+      transform: translateX(-100%);
+      animation: shimmer 1.3s infinite;
+    }
+    #memberships-container > .skeleton-card { min-height: 10.5rem; }
+    #memberships-container > .skeleton-card::before { min-height: 10.5rem; }
+    @keyframes shimmer { to { transform: translateX(100%); } }
+    .button-link { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+    .inline-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    .inline-actions button { width: auto; }
+    #recommendation-results { min-height: 4rem; }
+    .suggestion-card { border-left: 4px solid var(--coral); }
+    .activity-panel { margin-top: var(--space-4); padding: var(--space-4); border-radius: 0.85rem; background: var(--surface-muted); }
+    .activity-panel > * { overflow-wrap: anywhere; }
+    .muted-copy { color: var(--text-muted); }
+    .hidden, [hidden] { display: none !important; }
+    @media (max-width: 640px) {
+      body { padding: var(--space-6) var(--space-4); }
+      .site-header { align-items: flex-start; }
+      .form-grid { grid-template-columns: 1fr; }
+      .form-grid .wide { grid-column: auto; }
+      .section-heading { align-items: flex-start; flex-direction: column; }
+      #sign-out { width: 100%; }
+    }
+    @media (max-width: 420px) {
+      body { padding: var(--space-4) var(--space-3); }
+      .site-header { gap: var(--space-2); }
+      .brand-mark { gap: var(--space-2); }
+      .theme-toggle { min-width: 7.5rem; padding-inline: var(--space-2); }
+      .panel, section.panel { padding: var(--space-4); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
   </style>
 </head>
 <body>
-  <h1>Study Groups</h1>
+  <header class="site-header">
+    <div class="brand-mark"><span class="brand-dot" aria-hidden="true"></span><h1>Study Groups</h1></div>
+    <button id="theme-toggle" class="theme-toggle secondary" type="button" aria-pressed="false">Use dark theme</button>
+  </header>
 
-  <!-- Sign-in Section -->
-  <div id="auth-section">
-    <h2>Sign In</h2>
+  <main>
+  <div id="auth-section" class="panel" role="region" aria-labelledby="auth-heading">
+    <h2 id="auth-heading">Sign In</h2>
     <form id="login-form">
-      <div>
-        <label for="email">Email</label>
-        <input type="email" id="email" required value="student@example.com">
-      </div>
-      <div>
-        <label for="password">Password</label>
-        <input type="password" id="password" required value="securePassword123">
-      </div>
-      <button type="submit">Sign In</button>
-      <div id="login-error" class="error"></div>
+      <label for="email">Email
+        <input type="email" id="email" autocomplete="username" required>
+      </label>
+      <label for="password">Password
+        <input type="password" id="password" autocomplete="current-password" required>
+      </label>
+      <button id="login-submit" type="submit">Sign In</button>
+      <p id="login-status" class="status" role="status" aria-live="polite"></p>
+      <p id="login-error" class="error" role="alert"></p>
     </form>
     <div id="google-sign-in-section" hidden>
       <a class="button-link" href="/api/auth/google">Continue with Google</a>
     </div>
   </div>
 
-  <!-- Study Groups List Section (AC-14, AC-15, AC-16) -->
-  <div id="app-section" class="hidden">
-    <h2>Available Study Groups</h2>
-    <section id="account-actions" hidden>
-      <h3>Account</h3>
-      <a href="/api/auth/google/link">Link Google account</a>
+  <div id="app-section" class="hidden" role="region" aria-label="Study group workspace">
+    <section class="panel" aria-labelledby="groups-heading">
+      <div class="section-heading">
+        <h2 id="groups-heading" tabindex="-1">Available Study Groups</h2>
+        <button id="sign-out" class="secondary" type="button">Sign out</button>
+      </div>
+      <p id="sign-out-status" class="status" role="status" aria-live="polite"></p>
+      <section id="account-actions" hidden aria-label="Account options">
+        <h3>Account</h3>
+        <a href="/api/auth/google/link">Link Google account</a>
+      </section>
+      <div class="groups-feedback">
+        <p id="groups-loading" class="loading-state" role="status" aria-live="polite" hidden>Loading study groups…</p>
+        <div id="groups-error" class="error" role="alert" hidden>
+          <p>We couldn’t load study groups. Check your connection and try again.</p>
+          <button id="retry-groups" class="secondary" type="button">Try again</button>
+        </div>
+      </div>
+      <div id="groups-container" class="card-grid" aria-busy="false"></div>
     </section>
-    <div id="groups-loading" role="status" aria-live="polite" hidden>Loading study groups…</div>
-    <div id="groups-error" class="error" role="alert" hidden>
-      <p>We couldn’t load study groups. Check your connection and try again.</p>
-      <button id="retry-groups" type="button">Try again</button>
-    </div>
-    <div id="groups-container" aria-busy="false"></div>
-    <section aria-labelledby="create-group-heading">
+
+    <section class="panel" aria-labelledby="create-group-heading">
       <h2 id="create-group-heading">Create a Study Group</h2>
       <form id="create-group-form">
-        <label for="new-group-name">Name</label>
-        <input id="new-group-name" required>
-        <label for="new-group-subject">Subject</label>
-        <input id="new-group-subject" required>
-        <label for="new-group-description">Description</label>
-        <textarea id="new-group-description" required></textarea>
+        <div class="form-grid">
+          <label>Name
+            <input id="new-group-name" required>
+          </label>
+          <label>Subject
+            <input id="new-group-subject" required>
+          </label>
+          <label class="wide">Description
+            <textarea id="new-group-description" required></textarea>
+          </label>
+        </div>
         <button type="submit">Create group</button>
-        <p id="create-group-status" class="status" role="status"></p>
+        <p id="create-group-status" class="status" role="status" aria-live="polite"></p>
       </form>
     </section>
-    <section aria-labelledby="memberships-heading">
+
+    <section class="panel" aria-labelledby="memberships-heading">
       <h2 id="memberships-heading">My Study Groups</h2>
+      <div class="memberships-feedback">
+        <p id="memberships-loading" class="loading-state" role="status" aria-live="polite" hidden>Loading your study groups…</p>
+        <div id="memberships-error" class="error" role="alert" hidden>
+          <p>We couldn’t load your study groups. Check your connection and try again.</p>
+          <button id="retry-memberships" class="secondary" type="button">Try again</button>
+        </div>
+      </div>
       <div id="memberships-container" aria-live="polite">
-        <p id="memberships-empty" class="empty-state">You have not joined any study groups yet.</p>
+        <p id="memberships-empty" class="empty-state">Join an open group above to see your study plan here.</p>
       </div>
     </section>
+
+    <section class="panel" aria-labelledby="recommendations-heading">
+      <h2 id="recommendations-heading">Study group suggestions</h2>
+      <p class="muted-copy">Get ideas based on a subject you want to study. Suggestions are not group facts.</p>
+      <form id="recommendation-form">
+        <label>Subject you are interested in
+          <input id="recommendation-subject" required>
+        </label>
+        <button id="recommendation-submit" type="submit">Find suggestions</button>
+      </form>
+      <p id="recommendation-status" class="status" role="status" aria-live="polite"></p>
+      <div id="recommendation-results" aria-live="polite"></div>
+    </section>
   </div>
+  </main>
 
   <script>
     const loginForm = document.getElementById('login-form');
     const authSection = document.getElementById('auth-section');
     const appSection = document.getElementById('app-section');
     const loginError = document.getElementById('login-error');
+    const loginStatus = document.getElementById('login-status');
+    const loginSubmit = document.getElementById('login-submit');
+    const signOutButton = document.getElementById('sign-out');
+    const signOutStatus = document.getElementById('sign-out-status');
+    const themeToggle = document.getElementById('theme-toggle');
     const googleSignInSection = document.getElementById('google-sign-in-section');
     const accountActions = document.getElementById('account-actions');
     const groupsContainer = document.getElementById('groups-container');
@@ -88,23 +359,44 @@
     const retryGroups = document.getElementById('retry-groups');
     const membershipsContainer = document.getElementById('memberships-container');
     const membershipsEmpty = document.getElementById('memberships-empty');
+    const membershipsLoading = document.getElementById('memberships-loading');
+    const membershipsError = document.getElementById('memberships-error');
+    const retryMemberships = document.getElementById('retry-memberships');
     const createGroupForm = document.getElementById('create-group-form');
     const createGroupStatus = document.getElementById('create-group-status');
+    const createGroupSubmit = createGroupForm.querySelector('button[type="submit"]');
+    const recommendationForm = document.getElementById('recommendation-form');
+    const recommendationSubject = document.getElementById('recommendation-subject');
+    const recommendationSubmit = document.getElementById('recommendation-submit');
+    const recommendationStatus = document.getElementById('recommendation-status');
+    const recommendationResults = document.getElementById('recommendation-results');
     let accessToken = null;
     let googleOAuthAvailable = false;
+    const availableGroups = new Map();
     const joinedGroups = new Map();
     const joiningGroups = new Set();
+
+    themeToggle.addEventListener('click', () => {
+      const dark = document.documentElement.dataset.theme !== 'dark';
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      themeToggle.textContent = dark ? 'Use light theme' : 'Use dark theme';
+      themeToggle.setAttribute('aria-pressed', String(dark));
+    });
+
+    function showSignedInApp() {
+      authSection.classList.add('hidden');
+      appSection.classList.remove('hidden');
+      accountActions.hidden = !googleOAuthAvailable;
+      document.getElementById('groups-heading').focus();
+      loadMyGroups();
+      loadStudyGroups();
+    }
 
     const authParams = new URLSearchParams(window.location.search);
     const googleAuthError = authParams.get('auth_error');
     if (authParams.get('google_sign_in') === 'success') {
       window.history.replaceState(null, '', window.location.pathname);
-      authSection.classList.add('hidden');
-      appSection.classList.remove('hidden');
-      loadMyGroups().catch((error) => {
-        loginError.textContent = error.message;
-      });
-      loadStudyGroups();
+      showSignedInApp();
     } else if (googleAuthError) {
       const messages = {
         account_not_linked: 'Sign in with your existing account and link Google from your account settings.',
@@ -138,10 +430,38 @@
       });
 
     retryGroups.addEventListener('click', loadStudyGroups);
+    retryMemberships.addEventListener('click', loadMyGroups);
+
+    signOutButton.addEventListener('click', async () => {
+      signOutButton.disabled = true;
+      signOutStatus.className = 'status';
+      signOutStatus.textContent = 'Signing out…';
+      try {
+        const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+        const response = await fetch('/api/auth/logout', { method: 'POST', headers });
+        if (!response.ok) {
+          throw new Error('Sign out failed. Please try again.');
+        }
+        accessToken = null;
+        appSection.classList.add('hidden');
+        authSection.classList.remove('hidden');
+        loginStatus.textContent = 'You have signed out.';
+        signOutStatus.textContent = '';
+        loginError.textContent = '';
+        document.getElementById('email').focus();
+      } catch (error) {
+        signOutStatus.className = 'error';
+        signOutStatus.textContent = error.message || 'Sign out failed. Please try again.';
+      } finally {
+        signOutButton.disabled = false;
+      }
+    });
 
     createGroupForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      createGroupStatus.textContent = '';
+      createGroupSubmit.disabled = true;
+      createGroupStatus.className = 'status';
+      createGroupStatus.textContent = 'Creating your study group…';
       try {
         await apiRequest('/api/study-groups', 'POST', {
           name: document.getElementById('new-group-name').value,
@@ -149,16 +469,70 @@
           description: document.getElementById('new-group-description').value
         });
         createGroupForm.reset();
+        createGroupStatus.className = 'status';
         createGroupStatus.textContent = 'Study group created.';
         await loadStudyGroups();
       } catch (error) {
+        createGroupStatus.className = 'error';
         createGroupStatus.textContent = error.message;
+      } finally {
+        createGroupSubmit.disabled = false;
+      }
+    });
+
+    recommendationForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      recommendationSubmit.disabled = true;
+      recommendationStatus.className = 'status';
+      recommendationStatus.textContent = 'Finding study group suggestions…';
+      recommendationResults.replaceChildren();
+      try {
+        const result = await apiRequest('/api/study-groups/recommendations', 'POST', {
+          subject: recommendationSubject.value.trim()
+        });
+        if (!Array.isArray(result.matches)) {
+          throw new Error('Suggestions could not be read. Please try again.');
+        }
+        const usedFallback = result.source === 'fallback';
+        recommendationStatus.className = usedFallback ? 'error' : 'status';
+        recommendationStatus.setAttribute('role', usedFallback ? 'alert' : 'status');
+        recommendationStatus.textContent = usedFallback
+          ? 'The model is unavailable; showing subject matches instead.'
+          : 'AI-assisted suggestions — confirm group details before joining.';
+        if (result.matches.length === 0) {
+          recommendationResults.textContent = 'No matching study groups were found. Try another subject.';
+          return;
+        }
+        for (const match of result.matches) {
+          const group = availableGroups.get(Number(match.id));
+          const card = document.createElement('article');
+          card.className = 'card suggestion-card';
+          const heading = document.createElement('h3');
+          heading.textContent = group ? `Suggestion: ${group.name}` : 'Study group suggestion';
+          const reason = document.createElement('p');
+          reason.textContent = match.reason;
+          card.append(heading, reason);
+          if (group) {
+            const details = document.createElement('p');
+            details.textContent = `${group.subject} — ${group.description}`;
+            card.appendChild(details);
+          }
+          recommendationResults.appendChild(card);
+        }
+      } catch (error) {
+        recommendationStatus.className = 'error';
+        recommendationStatus.setAttribute('role', 'alert');
+        recommendationStatus.textContent = error.message || 'Suggestions could not be loaded. The rest of the app is still available.';
+      } finally {
+        recommendationSubmit.disabled = false;
       }
     });
 
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       loginError.textContent = '';
+      loginStatus.textContent = 'Signing in…';
+      loginSubmit.disabled = true;
       const email = document.getElementById('email').value;
       const password = document.getElementById('password').value;
 
@@ -171,16 +545,17 @@
         const data = await res.json();
         if (res.ok && data.success) {
           accessToken = data.accessToken;
-          authSection.classList.add('hidden');
-          appSection.classList.remove('hidden');
-          accountActions.hidden = !googleOAuthAvailable;
-          await loadMyGroups();
-          loadStudyGroups();
+          loginStatus.textContent = '';
+          showSignedInApp();
         } else {
+          loginStatus.textContent = '';
           loginError.textContent = data.error || 'Sign in failed';
         }
       } catch (err) {
+        loginStatus.textContent = '';
         loginError.textContent = 'Network error during sign in';
+      } finally {
+        loginSubmit.disabled = false;
       }
     });
 
@@ -188,7 +563,12 @@
       groupsError.hidden = true;
       groupsLoading.hidden = false;
       groupsContainer.setAttribute('aria-busy', 'true');
-      groupsContainer.replaceChildren();
+      groupsContainer.replaceChildren(...Array.from({ length: 1 }, () => {
+        const skeleton = document.createElement('div');
+        skeleton.className = 'skeleton-card';
+        skeleton.setAttribute('aria-hidden', 'true');
+        return skeleton;
+      }));
 
       try {
         const res = await fetch('/api/study-groups');
@@ -202,10 +582,13 @@
 
         groupsLoading.hidden = true;
         groupsContainer.setAttribute('aria-busy', 'false');
+        groupsContainer.replaceChildren();
+        availableGroups.clear();
+        groups.forEach((group) => availableGroups.set(Number(group.id), group));
         if (!groups || groups.length === 0) {
           const emptyState = document.createElement('p');
           emptyState.className = 'empty-state';
-          emptyState.textContent = 'There are no study groups yet. Check back soon to find a group to join.';
+          emptyState.textContent = 'There are no study groups yet. Start one with the form below, or check back later.';
           groupsContainer.appendChild(emptyState);
           return;
         }
@@ -214,6 +597,7 @@
       } catch (err) {
         groupsLoading.hidden = true;
         groupsContainer.setAttribute('aria-busy', 'false');
+        groupsContainer.replaceChildren();
         groupsError.hidden = false;
       }
     }
@@ -237,25 +621,37 @@
     }
 
     async function loadMyGroups() {
-      const groups = await apiRequest('/api/study-groups/mine');
-      joinedGroups.clear();
-      membershipsContainer.replaceChildren();
-      if (groups.length === 0) {
-        membershipsContainer.appendChild(membershipsEmpty);
-        membershipsEmpty.classList.remove('hidden');
-        return;
+      membershipsLoading.hidden = false;
+      membershipsError.hidden = true;
+      const skeleton = document.createElement('div');
+      skeleton.className = 'skeleton-card';
+      skeleton.setAttribute('aria-hidden', 'true');
+      membershipsContainer.replaceChildren(skeleton);
+      try {
+        const groups = await apiRequest('/api/study-groups/mine');
+        joinedGroups.clear();
+        membershipsContainer.replaceChildren();
+        if (groups.length === 0) {
+          membershipsContainer.appendChild(membershipsEmpty);
+          membershipsEmpty.classList.remove('hidden');
+          return;
+        }
+        membershipsEmpty.classList.add('hidden');
+        groups.forEach((group) => {
+          joinedGroups.set(group.id, group);
+          const membership = document.createElement('article');
+          membership.className = 'card';
+          const heading = document.createElement('h3');
+          heading.textContent = `${group.name} — ${group.subject}`;
+          membership.appendChild(heading);
+          membership.appendChild(createGroupTools(group));
+          membershipsContainer.appendChild(membership);
+        });
+      } catch {
+        membershipsError.hidden = false;
+      } finally {
+        membershipsLoading.hidden = true;
       }
-      membershipsEmpty.classList.add('hidden');
-      groups.forEach((group) => {
-        joinedGroups.set(group.id, group);
-        const membership = document.createElement('article');
-        membership.className = 'card';
-        const heading = document.createElement('h3');
-        heading.textContent = `${group.name} — ${group.subject}`;
-        membership.appendChild(heading);
-        membership.appendChild(createGroupTools(group));
-        membershipsContainer.appendChild(membership);
-      });
     }
 
     function createGroupCard(group) {
@@ -267,7 +663,8 @@
       card.appendChild(heading);
 
       const subject = document.createElement('p');
-      subject.textContent = `Subject: ${group.subject}`;
+      subject.className = 'subject-chip';
+      subject.textContent = group.subject;
       card.appendChild(subject);
 
       const description = document.createElement('p');
@@ -277,12 +674,14 @@
       const joinButton = document.createElement('button');
       joinButton.type = 'button';
       joinButton.textContent = joinedGroups.has(group.id) ? 'Joined' : 'Join group';
+      if (joinedGroups.has(group.id)) joinButton.className = 'secondary';
       joinButton.disabled = joinedGroups.has(group.id) || joiningGroups.has(group.id);
       joinButton.setAttribute('aria-label', `Join ${group.name}`);
       card.appendChild(joinButton);
 
       const status = document.createElement('p');
-      status.className = joinedGroups.has(group.id) ? 'status' : 'error';
+      status.className = 'status';
+      status.setAttribute('role', 'status');
       status.setAttribute('aria-live', 'polite');
       card.appendChild(status);
 
@@ -295,13 +694,23 @@
 
     function createGroupTools(group) {
       const tools = document.createElement('section');
+      tools.className = 'activity-panel';
       const heading = document.createElement('h4');
       heading.textContent = 'Group activity';
       tools.appendChild(heading);
       const activity = document.createElement('div');
+      activity.setAttribute('role', 'region');
+      activity.setAttribute('aria-label', `${group.name} activity`);
+      activity.setAttribute('aria-live', 'polite');
+      activity.setAttribute('aria-busy', 'false');
+      const activityEmpty = document.createElement('p');
+      activityEmpty.className = 'empty-state';
+      activityEmpty.textContent = 'Refresh this section to load schedules, messages, notes, and calls.';
+      activity.appendChild(activityEmpty);
       tools.appendChild(activity);
       const refresh = document.createElement('button');
       refresh.type = 'button';
+      refresh.className = 'secondary';
       refresh.textContent = 'Refresh schedule, messages, notes, and calls';
       refresh.addEventListener('click', () => loadGroupActivity(group, activity));
       tools.appendChild(refresh);
@@ -310,19 +719,27 @@
       const scheduleTime = document.createElement('input');
       scheduleTime.type = 'datetime-local';
       scheduleTime.required = true;
-      scheduleForm.append('Schedule a session ', scheduleTime);
+      const scheduleLabel = document.createElement('label');
+      scheduleLabel.textContent = 'Schedule a session';
+      scheduleLabel.appendChild(scheduleTime);
+      scheduleForm.appendChild(scheduleLabel);
       const scheduleButton = document.createElement('button');
       scheduleButton.textContent = 'Schedule';
       scheduleForm.appendChild(scheduleButton);
       scheduleForm.addEventListener('submit', async (event) => {
         event.preventDefault();
+        scheduleButton.disabled = true;
+        showActivityStatus(activity, 'Scheduling study session…');
         try {
           await apiRequest(`/api/study-groups/${group.id}/sessions`, 'POST', {
             scheduledAt: new Date(scheduleTime.value).toISOString()
           });
           await loadGroupActivity(group, activity);
+          showActivityStatus(activity, 'Study session scheduled.');
         } catch (error) {
-          activity.textContent = error.message;
+          showActivityStatus(activity, error.message || 'The session could not be scheduled. Please try again.', true);
+        } finally {
+          scheduleButton.disabled = false;
         }
       });
       tools.appendChild(scheduleForm);
@@ -332,17 +749,24 @@
       recipient.type = 'number';
       recipient.min = '1';
       recipient.required = true;
-      recipient.placeholder = 'Recipient student ID';
+      const recipientLabel = document.createElement('label');
+      recipientLabel.textContent = 'Recipient student ID';
+      recipientLabel.appendChild(recipient);
       const message = document.createElement('input');
+      message.type = 'text';
       message.required = true;
       message.maxLength = 5000;
-      message.placeholder = 'Message';
-      messageForm.append(recipient, message);
+      const messageLabel = document.createElement('label');
+      messageLabel.textContent = 'Message';
+      messageLabel.appendChild(message);
+      messageForm.append(recipientLabel, messageLabel);
       const send = document.createElement('button');
       send.textContent = 'Send message';
       messageForm.appendChild(send);
       messageForm.addEventListener('submit', async (event) => {
         event.preventDefault();
+        send.disabled = true;
+        showActivityStatus(activity, 'Sending message…');
         try {
           await apiRequest(`/api/study-groups/${group.id}/messages`, 'POST', {
             recipientId: Number(recipient.value),
@@ -350,8 +774,11 @@
           });
           message.value = '';
           await loadGroupActivity(group, activity);
+          showActivityStatus(activity, 'Message sent to your group member.');
         } catch (error) {
-          activity.textContent = error.message;
+          showActivityStatus(activity, error.message || 'The message could not be sent. Please try again.', true);
+        } finally {
+          send.disabled = false;
         }
       });
       tools.appendChild(messageForm);
@@ -359,16 +786,22 @@
       const noteForm = document.createElement('form');
       const noteName = document.createElement('input');
       noteName.required = true;
-      noteName.placeholder = 'Note file name';
+      const noteNameLabel = document.createElement('label');
+      noteNameLabel.textContent = 'Note file name';
+      noteNameLabel.appendChild(noteName);
       const noteContent = document.createElement('textarea');
       noteContent.required = true;
-      noteContent.placeholder = 'Paste your study notes';
-      noteForm.append(noteName, noteContent);
+      const noteContentLabel = document.createElement('label');
+      noteContentLabel.textContent = 'Paste your study notes';
+      noteContentLabel.appendChild(noteContent);
+      noteForm.append(noteNameLabel, noteContentLabel);
       const upload = document.createElement('button');
       upload.textContent = 'Share notes';
       noteForm.appendChild(upload);
       noteForm.addEventListener('submit', async (event) => {
         event.preventDefault();
+        upload.disabled = true;
+        showActivityStatus(activity, 'Sharing study notes…');
         try {
           await apiRequest(`/api/study-groups/${group.id}/notes`, 'POST', {
             name: noteName.value,
@@ -376,8 +809,11 @@
           });
           noteForm.reset();
           await loadGroupActivity(group, activity);
+          showActivityStatus(activity, 'Study notes shared with your group.');
         } catch (error) {
-          activity.textContent = error.message;
+          showActivityStatus(activity, error.message || 'The notes could not be shared. Please try again.', true);
+        } finally {
+          upload.disabled = false;
         }
       });
       tools.appendChild(noteForm);
@@ -385,13 +821,19 @@
       for (const mediaType of ['voice', 'video']) {
         const startCall = document.createElement('button');
         startCall.type = 'button';
+        startCall.className = 'secondary';
         startCall.textContent = `Start ${mediaType} call`;
         startCall.addEventListener('click', async () => {
+          startCall.disabled = true;
+          showActivityStatus(activity, `Starting ${mediaType} call…`);
           try {
             await apiRequest(`/api/study-groups/${group.id}/calls`, 'POST', { mediaType });
             await loadGroupActivity(group, activity);
+            showActivityStatus(activity, `${mediaType[0].toUpperCase()}${mediaType.slice(1)} call started.`);
           } catch (error) {
-            activity.textContent = error.message;
+            showActivityStatus(activity, error.message || `The ${mediaType} call could not be started. Please try again.`, true);
+          } finally {
+            startCall.disabled = false;
           }
         });
         tools.appendChild(startCall);
@@ -399,8 +841,21 @@
       return tools;
     }
 
+    function showActivityStatus(container, message, isError = false) {
+      const status = document.createElement('p');
+      status.className = isError ? 'error' : 'status';
+      status.setAttribute('role', isError ? 'alert' : 'status');
+      status.textContent = message;
+      container.prepend(status);
+    }
+
     async function loadGroupActivity(group, container) {
       container.replaceChildren();
+      container.setAttribute('aria-busy', 'true');
+      const loading = document.createElement('p');
+      loading.setAttribute('role', 'status');
+      loading.textContent = 'Loading group activity…';
+      container.appendChild(loading);
       try {
         const [sessions, messages, notes, calls] = await Promise.all([
           apiRequest(`/api/study-groups/${group.id}/sessions`),
@@ -408,9 +863,11 @@
           apiRequest(`/api/study-groups/${group.id}/notes`),
           apiRequest(`/api/study-groups/${group.id}/calls`)
         ]);
+        container.replaceChildren();
+        container.setAttribute('aria-busy', 'false');
         for (const session of sessions) {
           const item = document.createElement('p');
-          item.textContent = `Session for ${group.name}: ${new Date(session.scheduled_at).toLocaleString()}`;
+          item.textContent = `Study session: ${new Date(session.scheduled_at).toLocaleString()}`;
           container.appendChild(item);
         }
         for (const message of messages) {
@@ -423,6 +880,8 @@
           download.type = 'button';
           download.textContent = `Download ${note.name}`;
           download.addEventListener('click', async () => {
+            download.disabled = true;
+            showActivityStatus(container, `Preparing ${note.name}…`);
             try {
               const response = await fetch(
                 `/api/study-groups/${group.id}/notes/${note.id}`,
@@ -435,8 +894,11 @@
               link.download = note.name;
               link.click();
               URL.revokeObjectURL(url);
+              showActivityStatus(container, `${note.name} download started.`);
             } catch (error) {
-              container.textContent = error.message;
+              showActivityStatus(container, error.message || 'The note could not be downloaded. Please try again.', true);
+            } finally {
+              download.disabled = false;
             }
           });
           container.appendChild(download);
@@ -448,21 +910,34 @@
           joinCall.type = 'button';
           joinCall.textContent = 'Join call';
           joinCall.addEventListener('click', async () => {
+            joinCall.disabled = true;
+            showActivityStatus(container, 'Joining call…');
             try {
               await apiRequest(`/api/study-groups/${group.id}/calls/${call.id}/join`, 'POST');
               await loadGroupActivity(group, container);
+              showActivityStatus(container, 'You joined the call.');
             } catch (error) {
-              container.textContent = error.message;
+              showActivityStatus(container, error.message || 'The call could not be joined. Please try again.', true);
+            } finally {
+              joinCall.disabled = false;
             }
           });
           item.appendChild(joinCall);
           container.appendChild(item);
         }
         if (sessions.length + messages.length + notes.length + calls.length === 0) {
-          container.textContent = 'No group activity yet.';
+          const empty = document.createElement('p');
+          empty.className = 'empty-state';
+          empty.textContent = 'No group activity yet. Schedule a session, share a note, or start a call.';
+          container.appendChild(empty);
         }
-      } catch (error) {
-        container.textContent = error.message;
+      } catch {
+        container.setAttribute('aria-busy', 'false');
+        const alert = document.createElement('p');
+        alert.className = 'error';
+        alert.setAttribute('role', 'alert');
+        alert.textContent = 'We couldn’t load group activity. Try refreshing this section.';
+        container.replaceChildren(alert);
       }
     }
 
@@ -511,6 +986,7 @@
         membershipsEmpty.classList.add('hidden');
         await loadMyGroups();
         await loadStudyGroups();
+        signOutButton.focus();
       } catch (err) {
         status.className = 'error';
         status.textContent = 'Network error while joining. Please try again.';

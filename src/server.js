@@ -8,7 +8,7 @@ import {
   isGoogleOAuthConfigured,
   verifyGoogleOAuthState
 } from './services/googleOAuthService.js';
-import { recommendStudyGroups } from './services/modelService.js';
+import { recommendStudyGroupsWithSource } from './services/modelService.js';
 
 validateEnvironment();
 
@@ -24,7 +24,8 @@ const {
   createUserSession,
   findOrCreateGoogleUser,
   GoogleAccountError,
-  linkGoogleAccount
+  linkGoogleAccount,
+  revokeUserSession
 } = authService;
 const {
   createStudyGroup,
@@ -82,6 +83,11 @@ function setSessionCookie(res, token, expiresAt) {
   res.append('Set-Cookie', `study_groups_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${secure}`);
 }
 
+function clearSessionCookie(res) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append('Set-Cookie', `study_groups_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`);
+}
+
 function setOAuthStateCookie(res, state) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   res.append('Set-Cookie', `study_groups_oauth_state=${state}; HttpOnly; Path=/; SameSite=Lax; Max-Age=600${secure}`);
@@ -116,7 +122,8 @@ export function createApp({
   },
   resolveGoogleUser = findOrCreateGoogleUser,
   attachGoogleAccount = linkGoogleAccount,
-  startUserSession = createUserSession
+  startUserSession = createUserSession,
+  getRecommendations = recommendStudyGroupsWithSource
 } = {}) {
   const app = express();
   app.set('trust proxy', 1);
@@ -136,6 +143,16 @@ export function createApp({
 
   app.get('/api/auth/providers', (req, res) => {
     res.json({ google: googleOAuth.isConfigured() });
+  });
+
+  app.post('/api/auth/logout', requireAuthentication, async (req, res, next) => {
+    try {
+      await revokeUserSession(getSessionToken(req));
+      clearSessionCookie(res);
+      res.status(204).end();
+    } catch (error) {
+      next(error);
+    }
   });
 
   const startGoogleAuthorization = (mode) => (req, res, next) => {
@@ -380,8 +397,8 @@ export function createApp({
     if (typeof req.body?.subject !== 'string' || req.body.subject.trim() === '') {
       return res.status(400).json({ error: 'A subject is required' });
     }
-    const matches = await recommendStudyGroups(await getAllStudyGroups(), req.body.subject.trim());
-    res.json({ matches });
+    const result = await getRecommendations(await getAllStudyGroups(), req.body.subject.trim());
+    res.json(result);
   });
 
   app.post('/api/study-groups/:groupId/join', requireAuthentication, async (req, res, next) => {

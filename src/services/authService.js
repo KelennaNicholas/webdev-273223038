@@ -8,8 +8,10 @@ import {
   insertGoogleAccount,
   insertGoogleUser,
   insertUserSession,
+  deleteUserSession,
   findSessionUser
 } from '../db/authRepository.js';
+import { SEEDED_PASSWORD_HASH, SEEDED_USER_EMAIL } from '../db/seedData.js';
 
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -54,6 +56,13 @@ export async function registerUser(email, password, database = getDb()) {
 export async function authenticateUser(email, password, database = getDb()) {
   const user = await findUserByEmail(email, database);
   if (!user) {
+    return null;
+  }
+  if (
+    process.env.NODE_ENV !== 'test'
+    && user.email === SEEDED_USER_EMAIL
+    && user.password_hash === SEEDED_PASSWORD_HASH
+  ) {
     return null;
   }
   const isValid = verifyPassword(password, user.password_hash);
@@ -155,6 +164,15 @@ export async function createUserSession(userId, database = getDb(), now = Date.n
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   await insertUserSession(userId, tokenHash, expiresAt, database);
   return { token, expiresAt };
+}
+
+export async function revokeUserSession(token, database = getDb()) {
+  if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) {
+    return false;
+  }
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  await deleteUserSession(tokenHash, database);
+  return true;
 }
 
 export async function authenticateSession(token, database = getDb(), now = Date.now()) {
