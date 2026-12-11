@@ -3,11 +3,23 @@ import { getDb } from '../db/database.js';
 import {
   insertUser,
   findUserByEmail,
+  findUserByGoogleSubject,
+  findGoogleSubjectByUserId,
+  insertGoogleAccount,
+  insertGoogleUser,
   insertUserSession,
   findSessionUser
 } from '../db/authRepository.js';
 
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export class GoogleAccountError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'GoogleAccountError';
+    this.code = code;
+  }
+}
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -49,6 +61,92 @@ export async function authenticateUser(email, password, database = getDb()) {
     return null;
   }
   return { id: user.id, email: user.email };
+}
+
+export async function findOrCreateGoogleUser(googleSubject, email, database = getDb()) {
+  const linkedUser = await findUserByGoogleSubject(googleSubject, database);
+  if (linkedUser) {
+    return linkedUser;
+  }
+
+  if (await findUserByEmail(email, database)) {
+    throw new GoogleAccountError(
+      'account_not_linked',
+      'Sign in with your existing account, then link Google from your account settings.'
+    );
+  }
+
+  const passwordHash = hashPassword(crypto.randomBytes(32).toString('hex'));
+  const createdUser = await insertGoogleUser(email, passwordHash, googleSubject, database);
+  if (createdUser) {
+    return createdUser;
+  }
+
+  const linkedAfterRace = await findUserByGoogleSubject(googleSubject, database);
+  if (linkedAfterRace) {
+    return linkedAfterRace;
+  }
+  if (await findUserByEmail(email, database)) {
+    throw new GoogleAccountError(
+      'account_not_linked',
+      'Sign in with your existing account, then link Google from your account settings.'
+    );
+  }
+  throw new Error('Google account could not be created.');
+}
+
+export async function linkGoogleAccount(userId, googleSubject, database = getDb()) {
+  const user = await findUserById(userId, database);
+  if (!user) {
+    throw new GoogleAccountError('session_expired', 'Sign in again before linking Google.');
+  }
+
+  const linkedUser = await findUserByGoogleSubject(googleSubject, database);
+  if (linkedUser) {
+    if (linkedUser.id !== userId) {
+      throw new GoogleAccountError(
+        'google_account_in_use',
+        'This Google account is already linked to another account.'
+      );
+    }
+    return user;
+  }
+
+  const existingGoogleAccount = await findGoogleSubjectByUserId(userId, database);
+  if (existingGoogleAccount) {
+    throw new GoogleAccountError(
+      'google_already_linked',
+      'A Google account is already linked to this account.'
+    );
+  }
+
+  const inserted = await insertGoogleAccount(googleSubject, userId, database);
+  if (inserted) {
+    return user;
+  }
+
+  const linkedAfterRace = await findUserByGoogleSubject(googleSubject, database);
+  if (linkedAfterRace?.id === userId) {
+    return user;
+  }
+  if (linkedAfterRace) {
+    throw new GoogleAccountError(
+      'google_account_in_use',
+      'This Google account is already linked to another account.'
+    );
+  }
+  if (await findGoogleSubjectByUserId(userId, database)) {
+    throw new GoogleAccountError(
+      'google_already_linked',
+      'A Google account is already linked to this account.'
+    );
+  }
+  throw new Error('Google account could not be linked.');
+}
+
+async function findUserById(userId, database) {
+  const result = await database.query('SELECT id, email FROM users WHERE id = $1', [userId]);
+  return result.rows[0] || null;
 }
 
 export async function createUserSession(userId, database = getDb(), now = Date.now()) {

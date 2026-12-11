@@ -1,6 +1,13 @@
 import express from 'express';
 import path from 'path';
 import { validateEnvironment } from './environment.js';
+import {
+  createGoogleAuthorizationUrl,
+  exchangeGoogleAuthorizationCode,
+  GoogleOAuthError,
+  isGoogleOAuthConfigured,
+  verifyGoogleOAuthState
+} from './services/googleOAuthService.js';
 import { recommendStudyGroups } from './services/modelService.js';
 
 validateEnvironment();
@@ -11,7 +18,14 @@ const [database, authService, studyGroupService] = await Promise.all([
   import('./services/studyGroupService.js')
 ]);
 const { getDb, initDb } = database;
-const { authenticateSession, authenticateUser, createUserSession } = authService;
+const {
+  authenticateSession,
+  authenticateUser,
+  createUserSession,
+  findOrCreateGoogleUser,
+  GoogleAccountError,
+  linkGoogleAccount
+} = authService;
 const {
   createStudyGroup,
   createStudySession,
@@ -34,10 +48,9 @@ const {
 await initDb();
 
 async function requireAuthentication(req, res, next) {
-  const authorization = req.get('authorization');
-  const match = authorization?.match(/^Bearer ([0-9a-f]{64})$/);
   try {
-    const user = match ? await authenticateSession(match[1]) : null;
+    const token = getSessionToken(req);
+    const user = token ? await authenticateSession(token) : null;
     if (!user) {
       return res.status(401).json({ error: 'Authentication required' });
     }
@@ -46,6 +59,42 @@ async function requireAuthentication(req, res, next) {
   } catch (error) {
     next(error);
   }
+}
+
+function getSessionToken(req) {
+  const authorization = req.get('authorization');
+  const bearerMatch = authorization?.match(/^Bearer ([0-9a-f]{64})$/);
+  if (bearerMatch) {
+    return bearerMatch[1];
+  }
+  const cookieMatch = getCookieValue(req, 'study_groups_session')?.match(/^([0-9a-f]{64})$/);
+  return cookieMatch?.[1] ?? null;
+}
+
+function getCookieValue(req, name) {
+  const cookieMatch = req.get('cookie')?.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+  return cookieMatch?.[1] ?? null;
+}
+
+function setSessionCookie(res, token, expiresAt) {
+  const maxAge = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append('Set-Cookie', `study_groups_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${secure}`);
+}
+
+function setOAuthStateCookie(res, state) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append('Set-Cookie', `study_groups_oauth_state=${state}; HttpOnly; Path=/; SameSite=Lax; Max-Age=600${secure}`);
+}
+
+function clearOAuthStateCookie(res) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append('Set-Cookie', `study_groups_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`);
+}
+
+function getGoogleRedirectUri(req) {
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  return new URL('/api/auth/google/callback', baseUrl).toString();
 }
 
 function validateIdParam(req, res, next, value) {
@@ -58,9 +107,19 @@ function validateIdParam(req, res, next, value) {
 export function createApp({
   updateStudyGroup = updateStudyGroupService,
   checkDatabase = () => getDb().query('SELECT 1'),
-  getAllStudyGroups = getAllStudyGroupsService
+  getAllStudyGroups = getAllStudyGroupsService,
+  googleOAuth = {
+    isConfigured: isGoogleOAuthConfigured,
+    createAuthorizationUrl: createGoogleAuthorizationUrl,
+    verifyState: verifyGoogleOAuthState,
+    exchangeCode: exchangeGoogleAuthorizationCode
+  },
+  resolveGoogleUser = findOrCreateGoogleUser,
+  attachGoogleAccount = linkGoogleAccount,
+  startUserSession = createUserSession
 } = {}) {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
   app.get('/health', async (req, res) => {
     try {
@@ -75,6 +134,81 @@ export function createApp({
   app.param('callId', validateIdParam);
   app.param('noteId', validateIdParam);
 
+  app.get('/api/auth/providers', (req, res) => {
+    res.json({ google: googleOAuth.isConfigured() });
+  });
+
+  const startGoogleAuthorization = (mode) => (req, res, next) => {
+    if (!googleOAuth.isConfigured()) {
+      return res.status(503).json({ error: 'Google sign-in is not configured.' });
+    }
+    try {
+      const authorizationUrl = new URL(googleOAuth.createAuthorizationUrl({
+        redirectUri: getGoogleRedirectUri(req),
+        mode,
+        ...(mode === 'link' ? { userId: req.user.id } : {})
+      }));
+      const state = authorizationUrl.searchParams.get('state');
+      if (!state) {
+        throw new GoogleOAuthError('invalid_state', 'The Google sign-in request could not be created.');
+      }
+      setOAuthStateCookie(res, state);
+      res.redirect(authorizationUrl.toString());
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  app.get('/api/auth/google', startGoogleAuthorization('signin'));
+  app.get('/api/auth/google/link', requireAuthentication, startGoogleAuthorization('link'));
+
+  app.get('/api/auth/google/callback', async (req, res, next) => {
+    let state;
+    try {
+      const stateCookie = getCookieValue(req, 'study_groups_oauth_state');
+      if (!stateCookie || stateCookie !== req.query.state) {
+        clearOAuthStateCookie(res);
+        return res.redirect('/?auth_error=invalid_state');
+      }
+      state = googleOAuth.verifyState(req.query.state);
+    } catch (error) {
+      clearOAuthStateCookie(res);
+      if (error instanceof GoogleOAuthError) {
+        return res.redirect(`/?auth_error=${encodeURIComponent(error.code)}`);
+      }
+      return next(error);
+    }
+    clearOAuthStateCookie(res);
+
+    if (req.query.error) {
+      return res.redirect('/?auth_error=cancelled');
+    }
+
+    try {
+      const profile = await googleOAuth.exchangeCode(req.query.code, getGoogleRedirectUri(req));
+      let user;
+      if (state.mode === 'link') {
+        const sessionToken = getSessionToken(req);
+        const signedInUser = sessionToken ? await authenticateSession(sessionToken) : null;
+        if (!signedInUser || signedInUser.id !== state.userId) {
+          throw new GoogleAccountError('session_expired', 'Sign in again before linking Google.');
+        }
+        user = await attachGoogleAccount(state.userId, profile.subject, getDb());
+      } else {
+        user = await resolveGoogleUser(profile.subject, profile.email, getDb());
+      }
+
+      const session = await startUserSession(user.id);
+      setSessionCookie(res, session.token, session.expiresAt);
+      res.redirect('/?google_sign_in=success');
+    } catch (error) {
+      if (error instanceof GoogleOAuthError || error instanceof GoogleAccountError) {
+        return res.redirect(`/?auth_error=${encodeURIComponent(error.code)}`);
+      }
+      next(error);
+    }
+  });
+
   // API: Login (AC-14)
   app.post('/api/auth/login', async (req, res, next) => {
     const { email, password } = req.body;
@@ -87,6 +221,7 @@ export function createApp({
         return res.status(401).json({ error: 'Invalid email or password' });
       }
       const session = await createUserSession(user.id);
+      setSessionCookie(res, session.token, session.expiresAt);
       res.json({ success: true, user, accessToken: session.token, expiresAt: session.expiresAt });
     } catch (error) {
       next(error);

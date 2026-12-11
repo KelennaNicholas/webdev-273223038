@@ -32,6 +32,15 @@ The course setup page explains accounts, sign-in, free limits and what to do if 
 | `.env.example` | Every environment variable your app needs, with placeholder values |
 | `course.json` | How to start your MCP server, and where your deployment answers |
 
+## Google sign-in
+
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the hosting provider's environment settings.
+For a deployed site, add the exact authorized redirect URI
+`https://<your-render-host>/api/auth/google/callback` to the Google OAuth client. The app derives
+the callback origin from the public request, so add an authorized URI for each hostname you use.
+To link Google to an existing account, sign in with that account first and use **Link Google account**.
+The app links by Google's stable account ID, never by matching email addresses.
+
 ## Fill in `course.json` first
 
 Two facts about your copy that nobody can work out by reading the code:

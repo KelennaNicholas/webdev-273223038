@@ -19,7 +19,8 @@ test('Postgres migrations apply once and are tracked in order', { skip: !testDat
       '001_core.sql',
       '002_memberships.sql',
       '003_user_sessions.sql',
-      '004_group_collaboration.sql'
+      '004_group_collaboration.sql',
+      '005_google_accounts.sql'
     ];
 
     await runPostgresMigrations(pool);
@@ -56,7 +57,8 @@ test('Postgres migrations handle existing tables without migration tracking', { 
       '001_core.sql',
       '002_memberships.sql',
       '003_user_sessions.sql',
-      '004_group_collaboration.sql'
+      '004_group_collaboration.sql',
+      '005_google_accounts.sql'
     ]);
   } finally {
     await pool.end();

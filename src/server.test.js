@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { validateEnvironment } from './environment.js';
 
 process.env.NODE_ENV = 'test';
-const [{ default: app, createApp }, { initDb, getDb }, { registerUser }] = await Promise.all([
+const [{ default: app, createApp }, { initDb, getDb }, { registerUser, createUserSession }] = await Promise.all([
   import('./server.js'),
   import('./db/database.js'),
   import('./services/authService.js')
@@ -97,6 +97,145 @@ async function signIn(baseUrl, email = 'student@example.com', password = 'secure
   });
   return { response: loginResponse, data: await loginResponse.json() };
 }
+
+test('AC-2 Google sign-in starts authorization and returns a cookie-backed app session', async () => {
+  const suffix = Date.now();
+  let user;
+  let authorization;
+  let callbackRedirectUri;
+  const googleOAuth = {
+    isConfigured: () => true,
+    createAuthorizationUrl: (options) => {
+      authorization = options;
+      return 'https://accounts.google.com/test-authorization?state=verified-state';
+    },
+    verifyState: (state) => {
+      assert.strictEqual(state, 'verified-state');
+      return { mode: 'signin' };
+    },
+    exchangeCode: async (code, redirectUri) => {
+      assert.strictEqual(code, 'one-time-code');
+      callbackRedirectUri = redirectUri;
+      return { subject: `google-${suffix}`, email: user.email };
+    }
+  };
+  const googleApp = createApp({
+    googleOAuth,
+    resolveGoogleUser: async (subject, email) => {
+      assert.strictEqual(subject, `google-${suffix}`);
+      assert.strictEqual(email, user.email);
+      return user;
+    }
+  });
+
+  await withServer(async (baseUrl) => {
+    user = await registerUser(`google-login-${suffix}@example.com`, 'securePassword123');
+    const home = await fetch(baseUrl);
+    assert.match(await home.text(), /Continue with Google/);
+
+    const providersResponse = await fetch(`${baseUrl}/api/auth/providers`);
+    assert.deepStrictEqual(await providersResponse.json(), { google: true });
+
+    const startResponse = await fetch(`${baseUrl}/api/auth/google`, { redirect: 'manual' });
+    assert.strictEqual(startResponse.status, 302);
+    assert.strictEqual(
+      startResponse.headers.get('location'),
+      'https://accounts.google.com/test-authorization?state=verified-state'
+    );
+    assert.strictEqual(authorization.mode, 'signin');
+    assert.ok(authorization.redirectUri.endsWith('/api/auth/google/callback'));
+    const stateCookie = startResponse.headers.getSetCookie()
+      .find((cookie) => cookie.startsWith('study_groups_oauth_state='));
+    assert.match(stateCookie, /HttpOnly/);
+
+    const csrfFailure = await fetch(
+      `${baseUrl}/api/auth/google/callback?state=verified-state&code=one-time-code`,
+      { redirect: 'manual' }
+    );
+    assert.strictEqual(csrfFailure.headers.get('location'), '/?auth_error=invalid_state');
+    assert.strictEqual(callbackRedirectUri, undefined);
+
+    const callbackResponse = await fetch(
+      `${baseUrl}/api/auth/google/callback?state=verified-state&code=one-time-code`,
+      { headers: { Cookie: stateCookie.split(';')[0] }, redirect: 'manual' }
+    );
+    assert.strictEqual(callbackResponse.status, 302);
+    assert.strictEqual(callbackResponse.headers.get('location'), '/?google_sign_in=success');
+    assert.strictEqual(callbackRedirectUri, authorization.redirectUri);
+
+    const cookies = callbackResponse.headers.getSetCookie();
+    const sessionCookie = cookies.find((cookie) => cookie.startsWith('study_groups_session='));
+    assert.match(sessionCookie, /HttpOnly/);
+    assert.match(sessionCookie, /SameSite=Lax/);
+    const memberships = await fetch(`${baseUrl}/api/study-groups/mine`, {
+      headers: { Cookie: sessionCookie.split(';')[0] }
+    });
+    assert.strictEqual(memberships.status, 200);
+  }, googleApp);
+});
+
+test('Google account linking requires the current authenticated session', async () => {
+  const suffix = Date.now();
+  let user;
+  let authorization;
+  const googleOAuth = {
+    isConfigured: () => true,
+    createAuthorizationUrl: (options) => {
+      authorization = options;
+      return 'https://accounts.google.com/test-link-authorization?state=verified-state';
+    },
+    verifyState: () => ({ mode: 'link', userId: user.id }),
+    exchangeCode: async () => ({ subject: `linked-google-${suffix}`, email: user.email })
+  };
+  const googleApp = createApp({ googleOAuth });
+
+  await withServer(async (baseUrl) => {
+    user = await registerUser(`google-link-http-${suffix}@example.com`, 'securePassword123');
+    const session = await createUserSession(user.id);
+    const cookie = `study_groups_session=${session.token}`;
+
+    const startResponse = await fetch(`${baseUrl}/api/auth/google/link`, {
+      headers: { Cookie: cookie },
+      redirect: 'manual'
+    });
+    assert.strictEqual(startResponse.status, 302);
+    assert.strictEqual(authorization.mode, 'link');
+    assert.strictEqual(authorization.userId, user.id);
+    const stateCookie = startResponse.headers.getSetCookie()
+      .find((cookie) => cookie.startsWith('study_groups_oauth_state='));
+
+    const callbackResponse = await fetch(
+      `${baseUrl}/api/auth/google/callback?state=verified-state&code=one-time-code`,
+      { headers: { Cookie: `${cookie}; ${stateCookie.split(';')[0]}` }, redirect: 'manual' }
+    );
+    assert.strictEqual(callbackResponse.headers.get('location'), '/?google_sign_in=success');
+    const { rows } = await getDb().query(
+      'SELECT user_id FROM google_accounts WHERE google_subject = $1',
+      [`linked-google-${suffix}`]
+    );
+    assert.deepStrictEqual(rows, [{ user_id: user.id }]);
+
+    const unauthenticated = await fetch(`${baseUrl}/api/auth/google/link`, { redirect: 'manual' });
+    assert.strictEqual(unauthenticated.status, 401);
+  }, googleApp);
+});
+
+test('Google sign-in is unavailable when its credentials are not configured', async () => {
+  const googleApp = createApp({
+    googleOAuth: {
+      isConfigured: () => false,
+      createAuthorizationUrl: () => { throw new Error('Should not be called'); }
+    }
+  });
+
+  await withServer(async (baseUrl) => {
+    const providers = await fetch(`${baseUrl}/api/auth/providers`);
+    assert.deepStrictEqual(await providers.json(), { google: false });
+
+    const response = await fetch(`${baseUrl}/api/auth/google`, { redirect: 'manual' });
+    assert.strictEqual(response.status, 503);
+  }, googleApp);
+});
 
 test('GET /health returns ok after one successful database query', async () => {
   let queryCount = 0;

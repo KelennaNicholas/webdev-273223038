@@ -59,3 +59,10 @@ Checkpoints: plan review before any code, npm test green before each commit, a p
 - Checkpoints: Added a regression test using an isolated PostgreSQL schema; `npm test` passed (43/43).
 - Went wrong: Startup reapplied non-idempotent `CREATE TABLE` migrations and failed on existing relations.
 - Changed by hand: Made PostgreSQL migration table creation idempotent and added coverage for an existing untracked schema.
+
+## 2026-12-11 · Implement Google OAuth sign-in
+- Goal: Explain the missing provider button and implement Google sign-in after approval.
+- Delegated: No.
+- Checkpoints: Added OAuth callback and browser-bound state, stable Google identity linking, and migration/UI tests; `npm test` passed (56/56); `npm run coverage` passed (100% services, 92.43% overall lines).
+- Went wrong: Initial test runs found stale migration expectations and an invalid PostgreSQL test ID; final review added browser-bound state-cookie validation.
+- Changed by hand: Added Google OAuth service/routes and account mapping, fixed browser auth-helper scope, sanitized `.env.example`, and updated OAuth setup/spec documentation.

@@ -100,6 +100,7 @@ The MCP tools in [mcp-server/server.js](./mcp-server/server.js) and HTTP routes 
 | Criterion | Test |
 | --- | --- |
 | AC-1 | `AC-1 & sign-in: register and authenticate user successfully` |
+| AC-2 | `AC-2 Google sign-in creates a provider account and links only after explicit sign-in` |
 | AC-3 | `AC-3 an authenticated student creates a study group saved with their creator ID` |
 | AC-4 | `AC-4, AC-15 & AC-16: search or retrieve study groups or handle empty state` |
 | AC-5 | `AC-5 and AC-17 an authenticated student joins an open group and creates one membership` |
@@ -122,4 +123,4 @@ The MCP tools in [mcp-server/server.js](./mcp-server/server.js) and HTTP routes 
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->
-The exercise adds authenticated group creation, session scheduling, member-to-member messaging, shared text notes with member-only downloads, and joinable voice/video call sessions. MCP study-group actions reuse the same services as the HTTP API, and model tests inject a fake provider client. AC-2 (Google OAuth account linking) remains unimplemented; the existing traceability check currently treats an `AC-20`/`AC-21` occurrence as a match for the shorter `AC-2` ID. AC-14 through AC-16 have API-level tests but still lack browser-level login and empty-state assertions.
+The exercise adds authenticated group creation, session scheduling, member-to-member messaging, shared text notes with member-only downloads, and joinable voice/video call sessions. MCP study-group actions reuse the same services as the HTTP API, and model tests inject a fake provider client. AC-2 uses Google's verified account identity and supports explicit linking from a signed-in account; accounts are never merged by email address. AC-14 through AC-16 have API-level tests but still lack browser-level login and empty-state assertions.

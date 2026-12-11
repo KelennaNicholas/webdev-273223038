@@ -15,6 +15,7 @@
     .empty-state { text-align: center; color: #6b7280; padding: 40px 0; font-style: italic; }
     .status { color: #166534; margin-top: 8px; }
     textarea { width: 100%; min-height: 5rem; box-sizing: border-box; }
+    .button-link { display: block; padding: 10px; margin: 5px 0; text-align: center; color: white; background: #374151; border-radius: 4px; text-decoration: none; }
   </style>
 </head>
 <body>
@@ -35,11 +36,18 @@
       <button type="submit">Sign In</button>
       <div id="login-error" class="error"></div>
     </form>
+    <div id="google-sign-in-section" hidden>
+      <a class="button-link" href="/api/auth/google">Continue with Google</a>
+    </div>
   </div>
 
   <!-- Study Groups List Section (AC-14, AC-15, AC-16) -->
   <div id="app-section" class="hidden">
     <h2>Available Study Groups</h2>
+    <section id="account-actions" hidden>
+      <h3>Account</h3>
+      <a href="/api/auth/google/link">Link Google account</a>
+    </section>
     <div id="groups-loading" role="status" aria-live="polite" hidden>Loading study groups…</div>
     <div id="groups-error" class="error" role="alert" hidden>
       <p>We couldn’t load study groups. Check your connection and try again.</p>
@@ -72,6 +80,8 @@
     const authSection = document.getElementById('auth-section');
     const appSection = document.getElementById('app-section');
     const loginError = document.getElementById('login-error');
+    const googleSignInSection = document.getElementById('google-sign-in-section');
+    const accountActions = document.getElementById('account-actions');
     const groupsContainer = document.getElementById('groups-container');
     const groupsLoading = document.getElementById('groups-loading');
     const groupsError = document.getElementById('groups-error');
@@ -81,8 +91,51 @@
     const createGroupForm = document.getElementById('create-group-form');
     const createGroupStatus = document.getElementById('create-group-status');
     let accessToken = null;
+    let googleOAuthAvailable = false;
     const joinedGroups = new Map();
     const joiningGroups = new Set();
+
+    const authParams = new URLSearchParams(window.location.search);
+    const googleAuthError = authParams.get('auth_error');
+    if (authParams.get('google_sign_in') === 'success') {
+      window.history.replaceState(null, '', window.location.pathname);
+      authSection.classList.add('hidden');
+      appSection.classList.remove('hidden');
+      loadMyGroups().catch((error) => {
+        loginError.textContent = error.message;
+      });
+      loadStudyGroups();
+    } else if (googleAuthError) {
+      const messages = {
+        account_not_linked: 'Sign in with your existing account and link Google from your account settings.',
+        google_account_in_use: 'This Google account is already linked to another account.',
+        google_already_linked: 'A Google account is already linked to this account.',
+        cancelled: 'Google sign-in was cancelled.',
+        session_expired: 'Sign in again before linking Google.',
+        unverified_account: 'Google did not verify the account email.',
+        invalid_state: 'The Google sign-in request expired. Please try again.',
+        provider_unavailable: 'Google sign-in is temporarily unavailable. Please try again.',
+        provider_rejected: 'Google could not complete sign-in. Please try again.'
+      };
+      loginError.textContent = messages[googleAuthError] || 'Google sign-in failed. Please try again.';
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+
+    fetch('/api/auth/providers')
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error('Sign-in options could not be loaded.');
+        }
+        return response.json();
+      })
+      .then((providers) => {
+        googleOAuthAvailable = providers.google === true;
+        googleSignInSection.hidden = !googleOAuthAvailable;
+        accountActions.hidden = !googleOAuthAvailable || appSection.classList.contains('hidden');
+      })
+      .catch(() => {
+        loginError.textContent = 'Sign-in options could not be loaded. Please refresh the page.';
+      });
 
     retryGroups.addEventListener('click', loadStudyGroups);
 
@@ -120,6 +173,7 @@
           accessToken = data.accessToken;
           authSection.classList.add('hidden');
           appSection.classList.remove('hidden');
+          accountActions.hidden = !googleOAuthAvailable;
           await loadMyGroups();
           loadStudyGroups();
         } else {
@@ -146,43 +200,6 @@
           throw new Error('Study groups response was invalid.');
         }
 
-        async function apiRequest(url, method = 'GET', body) {
-          const headers = { Authorization: `Bearer ${accessToken}` };
-          const options = { method, headers };
-          if (body !== undefined) {
-            headers['Content-Type'] = 'application/json';
-            options.body = JSON.stringify(body);
-          }
-          const response = await fetch(url, options);
-          const data = await response.json();
-          if (!response.ok) {
-            throw new Error(data.error || 'The request could not be completed.');
-          }
-          return data;
-        }
-
-        async function loadMyGroups() {
-          const groups = await apiRequest('/api/study-groups/mine');
-          joinedGroups.clear();
-          membershipsContainer.replaceChildren();
-          if (groups.length === 0) {
-            membershipsContainer.appendChild(membershipsEmpty);
-            membershipsEmpty.classList.remove('hidden');
-            return;
-          }
-          membershipsEmpty.classList.add('hidden');
-          groups.forEach((group) => {
-            joinedGroups.set(group.id, group);
-            const membership = document.createElement('article');
-            membership.className = 'card';
-            const heading = document.createElement('h3');
-            heading.textContent = `${group.name} — ${group.subject}`;
-            membership.appendChild(heading);
-            membership.appendChild(createGroupTools(group));
-            membershipsContainer.appendChild(membership);
-          });
-        }
-
         groupsLoading.hidden = true;
         groupsContainer.setAttribute('aria-busy', 'false');
         if (!groups || groups.length === 0) {
@@ -199,6 +216,46 @@
         groupsContainer.setAttribute('aria-busy', 'false');
         groupsError.hidden = false;
       }
+    }
+
+    async function apiRequest(url, method = 'GET', body) {
+      const headers = {};
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+      const options = { method, headers };
+      if (body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+        options.body = JSON.stringify(body);
+      }
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'The request could not be completed.');
+      }
+      return data;
+    }
+
+    async function loadMyGroups() {
+      const groups = await apiRequest('/api/study-groups/mine');
+      joinedGroups.clear();
+      membershipsContainer.replaceChildren();
+      if (groups.length === 0) {
+        membershipsContainer.appendChild(membershipsEmpty);
+        membershipsEmpty.classList.remove('hidden');
+        return;
+      }
+      membershipsEmpty.classList.add('hidden');
+      groups.forEach((group) => {
+        joinedGroups.set(group.id, group);
+        const membership = document.createElement('article');
+        membership.className = 'card';
+        const heading = document.createElement('h3');
+        heading.textContent = `${group.name} — ${group.subject}`;
+        membership.appendChild(heading);
+        membership.appendChild(createGroupTools(group));
+        membershipsContainer.appendChild(membership);
+      });
     }
 
     function createGroupCard(group) {
@@ -369,7 +426,7 @@
             try {
               const response = await fetch(
                 `/api/study-groups/${group.id}/notes/${note.id}`,
-                { headers: { Authorization: `Bearer ${accessToken}` } }
+                { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} }
               );
               if (!response.ok) throw new Error('Unable to download this note.');
               const url = URL.createObjectURL(await response.blob());
@@ -410,7 +467,7 @@
     }
 
     async function joinGroup(group, joinButton, status) {
-      if (!accessToken || joiningGroups.has(group.id) || joinedGroups.has(group.id)) {
+      if (joiningGroups.has(group.id) || joinedGroups.has(group.id)) {
         return;
       }
 
@@ -421,9 +478,10 @@
       status.textContent = '';
 
       try {
+        const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
         const res = await fetch(`/api/study-groups/${encodeURIComponent(group.id)}/join`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${accessToken}` }
+          headers
         });
         const data = await res.json();
         if (!res.ok) {

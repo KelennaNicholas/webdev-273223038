@@ -23,7 +23,8 @@ test('database migrations are tracked and duplicate memberships are rejected', a
     '001_core.sql',
     '002_memberships.sql',
     '003_user_sessions.sql',
-    '004_group_collaboration.sql'
+    '004_group_collaboration.sql',
+    '005_google_accounts.sql'
   ]);
 
   await db.query('DELETE FROM memberships WHERE student_id = $1 AND study_group_id = $2', [1, 1]);
